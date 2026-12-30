@@ -78,6 +78,18 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/acceptance.ps1 -SemPath ./dist/sem.exe
+      - name: Upload Linux operator test bundle
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sem-linux-amd64-operator-acceptance
+          path: |
+            dist/sem
+            dist/version.txt
+            scripts/acceptance.sh
+            docs/ACCEPTANCE.md
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload Windows operator test bundle
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
