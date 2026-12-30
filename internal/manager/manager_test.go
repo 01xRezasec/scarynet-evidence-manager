@@ -174,7 +174,22 @@ func TestImportDuplicateContentReusesObject(t *testing.T) {
 	if a.SHA256 != b.SHA256 || a.StoredPath != b.StoredPath {
 		t.Fatalf("duplicate content did not reuse the content-addressed object: a=%#v b=%#v", a, b)
 	}
-	if _, err := os.Stat(a.StoredPath); err != nil { t.Fatalf("shared object missing: %v", err) }
+	if a.ID == b.ID {
+		t.Fatal("duplicate imports must retain distinct evidence record IDs")
+	}
+	rows, err := m.ListEvidence(c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("evidence records=%d, want 2", len(rows))
+	}
+	if _, err := os.Stat(a.StoredPath); err != nil {
+		t.Fatalf("shared object missing: %v", err)
+	}
+	if count, err := m.VerifyAudit(); err != nil || count != 3 {
+		t.Fatalf("audit count=%d err=%v, want 3 events", count, err)
+	}
 }
 
 func TestCheckStorageReportsSymlinkWithoutFollowingIt(t *testing.T) {

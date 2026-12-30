@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS evidence (
     original_name TEXT NOT NULL,
     sha256 TEXT NOT NULL,
     size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
-    stored_path TEXT NOT NULL UNIQUE,
+    stored_path TEXT NOT NULL,
     imported_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_evidence_case_id ON evidence(case_id);
@@ -133,6 +133,46 @@ func Initialize(home string) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit audit immutability migration: %w", err)
+	}
+
+	// Migration 4: allow multiple evidence records to reference the same
+	// content-addressed object. The object is shared; evidence records remain
+	// distinct so case, filename, and custody context are preserved.
+	migrationTx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin shared evidence object migration: %w", err)
+	}
+	var migration4 int
+	if err := migrationTx.QueryRow("SELECT COUNT(*) FROM schema_migrations WHERE version=4").Scan(&migration4); err != nil {
+		migrationTx.Rollback()
+		return fmt.Errorf("check schema migration 4: %w", err)
+	}
+	if migration4 == 0 {
+		for _, statement := range []string{
+			`CREATE TABLE evidence_v4 (
+				id TEXT PRIMARY KEY,
+				case_id TEXT NOT NULL REFERENCES cases(id),
+				original_name TEXT NOT NULL,
+				sha256 TEXT NOT NULL,
+				size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+				stored_path TEXT NOT NULL,
+				imported_at TEXT NOT NULL
+			)`,
+			"INSERT INTO evidence_v4(id,case_id,original_name,sha256,size_bytes,stored_path,imported_at) SELECT id,case_id,original_name,sha256,size_bytes,stored_path,imported_at FROM evidence",
+			"DROP TABLE evidence",
+			"ALTER TABLE evidence_v4 RENAME TO evidence",
+			"CREATE INDEX idx_evidence_case_id ON evidence(case_id)",
+			"CREATE INDEX idx_evidence_sha256 ON evidence(sha256)",
+			"INSERT INTO schema_migrations(version, applied_at) VALUES(4, datetime('now'))",
+		} {
+			if _, err := migrationTx.Exec(statement); err != nil {
+				migrationTx.Rollback()
+				return fmt.Errorf("apply schema migration 4: %w", err)
+			}
+		}
+	}
+	if err := migrationTx.Commit(); err != nil {
+		return fmt.Errorf("commit shared evidence object migration: %w", err)
 	}
 	return nil
 }
