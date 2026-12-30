@@ -81,9 +81,8 @@ func init() {
 			return err
 		},
 	}
-	evidenceCmd.AddCommand(addCmd, listCmd, verifyCmd)
 	exportCmd := &cobra.Command{
-		Use: "export EVIDENCE_ID DESTINATION",
+		Use:   "export EVIDENCE_ID DESTINATION",
 		Short: "Verify and export an evidence object without overwriting files",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -100,7 +99,7 @@ func init() {
 			return err
 		},
 	}
-	evidenceCmd.AddCommand(exportCmd)
+	evidenceCmd.AddCommand(addCmd, listCmd, verifyCmd, exportCmd)
 	rootCmd.AddCommand(evidenceCmd)
 
 	auditCmd := &cobra.Command{
