@@ -6,7 +6,7 @@ ScaryNet Evidence Manager (SEM) is a local-first CLI for organizing evidence col
 
 ## Technology decisions
 
-- Go: compiled cross-platform application and a single maintainable codebase.
+- Go 1.26: compiled cross-platform application and a single maintainable codebase.
 - Cobra: structured CLI commands and generated help.
 - SQLite: transactional metadata without a database server.
 - modernc.org/sqlite: pure-Go SQLite driver; avoids a CGO toolchain requirement.
