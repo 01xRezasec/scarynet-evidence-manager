@@ -1,7 +1,7 @@
 name: CI
 
 concurrency:
-  group: sem-ci-${{ github.ref }}
+  group: sem-ci-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 on:
