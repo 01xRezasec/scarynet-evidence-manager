@@ -13,7 +13,7 @@ ScaryNet Evidence Manager (SEM) is a local-first command-line tool for managing 
 - Import regular files into SHA-256 content-addressed storage.
 - Refuse symlink sources and avoid overwriting existing evidence objects.
 - List evidence in a case and verify stored content against its recorded digest.
-- Record case and evidence-import actions in a hash-linked audit log.
+- Record case, evidence-import, and chain-of-custody actions in a hash-linked audit log.
 - Verify the audit event chain.
 
 ## Requirements
@@ -36,6 +36,7 @@ Go 1.26 or newer to build from source.
     sem evidence add --case CASE_ID ./path/to/evidence.bin
     sem evidence list --case CASE_ID
     sem evidence verify EVIDENCE_ID
+    sem custody record --evidence EVIDENCE_ID --action transferred --note "Handed to analyst"
     sem audit
 
 On Windows, run sem.exe. The workspace defaults to the operating system user configuration directory. Set SCARYNET_HOME to use a specific location.
