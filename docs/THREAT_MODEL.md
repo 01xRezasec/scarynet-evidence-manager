@@ -18,7 +18,7 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 - Invalid case references and malformed input.
 - Path traversal through user-controlled names.
 - Interrupted writes and partial imports.
-- Unnoticed changes to stored evidence.
+- Unnoticed changes to stored evidence.\n- Symlink substitution of a stored evidence object.\n- Audit sequence alteration or gaps.
 - Accidental database corruption.
 - Partial or interrupted schema upgrades.
 - Migration of legacy databases containing invalid foreign-key references.
@@ -36,7 +36,7 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 - Staging, file sync, and no-overwrite object placement for evidence imports.
 - SQLite triggers that reject ordinary UPDATE and DELETE operations against audit events; these are defense-in-depth and can be bypassed by an attacker who controls the database file or schema.
 - Append-only, hash-linked audit events.
-- Explicit verification commands and backup/restore documentation.
+- Explicit verification commands and backup/restore documentation.\n- Stored-object verification rejects symlinks and special files; audit verification checks contiguous sequence numbers as well as hash links.
 
 ## Out of scope
 
