@@ -248,22 +248,18 @@ func (m *Manager) ImportEvidence(caseID, sourcePath string) (Evidence, error) {
 	}
 	tx, err := m.DB.Begin()
 	if err != nil {
-		if createdObject { _ = os.Remove(destination) }
 		return Evidence{}, fmt.Errorf("begin evidence transaction: %w", err)
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec("INSERT INTO evidence(id,case_id,original_name,sha256,size_bytes,stored_path,imported_at) VALUES(?,?,?,?,?,?,?)",
 		e.ID, e.CaseID, e.OriginalName, e.SHA256, e.SizeBytes, e.StoredPath, e.ImportedAt); err != nil {
-		if createdObject { _ = os.Remove(destination) }
 		return Evidence{}, fmt.Errorf("record evidence: %w", err)
 	}
 	payload, _ := json.Marshal(map[string]any{"sha256": e.SHA256, "size_bytes": e.SizeBytes, "name": e.OriginalName})
 	if err := appendAudit(tx, "evidence.imported", e.ID, string(payload)); err != nil {
-		if createdObject { _ = os.Remove(destination) }
 		return Evidence{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		if createdObject { _ = os.Remove(destination) }
 		return Evidence{}, fmt.Errorf("commit evidence import: %w", err)
 	}
 	return e, nil
