@@ -1,0 +1,94 @@
+name: Release build artifacts
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sem-release-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Test and package release binaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+
+      - name: Validate source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(gofmt -l .)"
+          go mod tidy -diff
+          go test -cover -timeout 90s ./...
+          go test -race -cover -timeout 90s ./...
+
+      - name: Build and checksum platform archives
+        shell: bash
+        env:
+          VERSION: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          PACKAGE_DIR="dist"
+          mkdir -p "$PACKAGE_DIR"
+
+          build_target() {
+            local goos="$1"
+            local goarch="$2"
+            local extension="$3"
+            local archive_ext="$4"
+            local binary="sem${extension}"
+            local archive="sem_${VERSION}_${goos}_${goarch}.${archive_ext}"
+
+            echo "Building ${goos}/${goarch}"
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build \
+              -trimpath \
+              -ldflags="-s -w -X github.com/01xRezasec/scarynet-evidence-manager/cmd.version=${VERSION} -X github.com/01xRezasec/scarynet-evidence-manager/cmd.commit=${COMMIT} -X github.com/01xRezasec/scarynet-evidence-manager/cmd.buildDate=${BUILD_DATE}" \
+              -o "$PACKAGE_DIR/$binary" .
+
+            if [ "$archive_ext" = "zip" ]; then
+              (cd "$PACKAGE_DIR" && zip -q "$archive" "$binary")
+            else
+              tar -C "$PACKAGE_DIR" -czf "$PACKAGE_DIR/$archive" "$binary"
+            fi
+            rm "$PACKAGE_DIR/$binary"
+          }
+
+          build_target windows amd64 .exe zip
+          build_target linux amd64 "" tar.gz
+          build_target linux arm64 "" tar.gz
+
+          (
+            cd "$PACKAGE_DIR"
+            sha256sum sem_*.zip sem_*.tar.gz > SHA256SUMS
+          )
+
+          echo "Packaged files:"
+          ls -lh "$PACKAGE_DIR"
+          echo "Checksums:"
+          cat "$PACKAGE_DIR/SHA256SUMS"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sem-${{ github.ref_name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30

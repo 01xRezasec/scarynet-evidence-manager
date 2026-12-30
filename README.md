@@ -19,35 +19,55 @@ ScaryNet Evidence Manager (SEM) is a local-first command-line tool for managing 
 
 ## Requirements
 
-Go 1.26 or newer to build from source.
+- Go 1.26 or newer to build from source.
+- Windows amd64, Linux amd64, and Linux arm64 are the initial prebuilt targets.
 
-## Build and test
+## Build and test from source
 
-    git clone https://github.com/01xRezasec/scarynet-evidence-manager.git
-    cd scarynet-evidence-manager
-    go mod tidy
-    go test ./...
-    go build -o sem .
+```sh
+git clone https://github.com/01xRezasec/scarynet-evidence-manager.git
+cd scarynet-evidence-manager
+go mod tidy
+go test ./...
+go build -trimpath -o sem .
+```
+
+On Windows, the resulting executable is `sem.exe`.
+
+## Prebuilt binaries
+
+Tagged source revisions matching `v*` trigger the packaging workflow. It builds:
+
+- Windows amd64: `sem_<version>_windows_amd64.zip`
+- Linux amd64: `sem_<version>_linux_amd64.tar.gz`
+- Linux arm64: `sem_<version>_linux_arm64.tar.gz`
+
+The workflow also produces `SHA256SUMS` for the archives. These are build artifacts attached to the GitHub Actions run; the workflow does not publish a GitHub Release or create a tag. See [Release packaging](docs/RELEASING.md) for verification and installation notes.
+
+After extracting the archive, run `sem version` to inspect the embedded version, commit, and build date.
 
 ## Usage
 
-    sem init
-    sem case create --title "Engagement Alpha" --notes "Authorized assessment"
-    sem case list
-    sem evidence add --case CASE_ID ./path/to/evidence.bin
-    sem evidence list --case CASE_ID
-    sem evidence verify EVIDENCE_ID
-    sem custody record --evidence EVIDENCE_ID --action transferred --note "Handed to analyst"
-    sem audit
-    sem storage check
+```sh
+sem init
+sem case create --title "Engagement Alpha" --notes "Authorized assessment"
+sem case list
+sem evidence add --case CASE_ID ./path/to/evidence.bin
+sem evidence list --case CASE_ID
+sem evidence verify EVIDENCE_ID
+sem custody record --evidence EVIDENCE_ID --action transferred --note "Handed to analyst"
+sem audit
+sem storage check
+sem version
+```
 
-On Windows, run sem.exe. Use `sem version` to inspect the embedded version, commit, and build date. Release builds inject these values through Go linker flags; local builds report `dev` and `unknown` metadata. The workspace defaults to the operating system user configuration directory. Set SCARYNET_HOME to use a specific location.
+The workspace defaults to the operating system user configuration directory. Set `SCARYNET_HOME` to use a specific location.
 
 ## Storage layout
 
-- sem.db: case and evidence metadata plus audit events.
-- evidence/sha256/: immutable-by-convention content-addressed evidence objects.
-- staging/: temporary files used during import.
+- `sem.db`: case and evidence metadata plus audit events.
+- `evidence/sha256/`: immutable-by-convention content-addressed evidence objects.
+- `staging/`: temporary files used during import.
 
 ## Security model and limitations
 
@@ -55,7 +75,7 @@ SEM is not tamper-proof. SHA-256 detects content changes only when compared with
 
 Imports are staged and synced before a no-overwrite hard-link operation places the object in content-addressed storage. If a metadata transaction fails after an object has been placed, the object may remain unreferenced. This intentionally favors evidence preservation over eager cleanup; `sem storage check` performs read-only reconciliation and reports orphaned objects, corrupt objects, missing references, and staging files. It does not delete or repair anything. Crash recovery and external audit checkpoints remain planned work.
 
-See [Architecture](docs/ARCHITECTURE.md), [Threat Model](docs/THREAT_MODEL.md), and [Security Policy](docs/SECURITY.md).
+See [Architecture](docs/ARCHITECTURE.md), [Threat Model](docs/THREAT_MODEL.md), [Security Policy](docs/SECURITY.md), and [Release packaging](docs/RELEASING.md).
 
 ## License
 
