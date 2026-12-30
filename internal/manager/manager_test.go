@@ -156,3 +156,41 @@ func TestCheckStorageDetectsMissingAndCorruptObjects(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if len(report.CorruptObjects) != 1 { t.Fatalf("corrupt object not detected: %#v", report.CorruptObjects) }
 }
+
+
+func TestImportDuplicateContentReusesObject(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Duplicate import", "")
+	if err != nil { t.Fatal(err) }
+	first := filepath.Join(t.TempDir(), "first.bin")
+	second := filepath.Join(t.TempDir(), "second.bin")
+	content := []byte("same evidence bytes")
+	if err := os.WriteFile(first, content, 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(second, content, 0o600); err != nil { t.Fatal(err) }
+	a, err := m.ImportEvidence(c.ID, first)
+	if err != nil { t.Fatal(err) }
+	b, err := m.ImportEvidence(c.ID, second)
+	if err != nil { t.Fatal(err) }
+	if a.SHA256 != b.SHA256 || a.StoredPath != b.StoredPath {
+		t.Fatalf("duplicate content did not reuse the content-addressed object: a=%#v b=%#v", a, b)
+	}
+	if _, err := os.Stat(a.StoredPath); err != nil { t.Fatalf("shared object missing: %v", err) }
+}
+
+func TestCheckStorageReportsSymlinkWithoutFollowingIt(t *testing.T) {
+	m := newTestManager(t)
+	target := filepath.Join(t.TempDir(), "target")
+	if err := os.WriteFile(target, []byte("outside object store"), 0o600); err != nil { t.Fatal(err) }
+	linkName := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	linkPath := filepath.Join(m.Home, "evidence", "sha256", linkName)
+	if err := os.Symlink(target, linkPath); err != nil { t.Skipf("symlinks unavailable: %v", err) }
+	report, err := m.CheckStorage()
+	if err != nil { t.Fatal(err) }
+	if len(report.CorruptObjects) != 1 || report.CorruptObjects[0] != linkName+" (not a regular file)" {
+		t.Fatalf("symlink not safely reported: %#v", report.CorruptObjects)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil || string(got) != "outside object store" {
+		t.Fatalf("symlink target was unexpectedly changed: %q err=%v", got, err)
+	}
+}

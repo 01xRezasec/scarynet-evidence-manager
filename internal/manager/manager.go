@@ -223,6 +223,19 @@ func (m *Manager) ImportEvidence(caseID, sourcePath string) (Evidence, error) {
 	if err := tmp.Close(); err != nil {
 		return Evidence{}, fmt.Errorf("close staged evidence: %w", err)
 	}
+	// Detect ordinary source replacement or mutation during the copy. This is
+	// a best-effort race check; callers should not modify evidence while importing.
+	after, statErr := src.Stat()
+	if statErr != nil {
+		_ = tmp.Close()
+		return Evidence{}, fmt.Errorf("restat evidence source: %w", statErr)
+	}
+	if !os.SameFile(opened, after) || opened.Size() != after.Size() ||
+		!opened.ModTime().Equal(after.ModTime()) || size != after.Size() {
+		_ = tmp.Close()
+		return Evidence{}, errors.New("evidence source changed while it was being imported")
+	}
+
 	digest := hex.EncodeToString(h.Sum(nil))
 	objectDir := filepath.Join(m.Home, "evidence", "sha256")
 	if err := os.MkdirAll(objectDir, 0o700); err != nil {
@@ -397,7 +410,15 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 	seen := make(map[string]bool)
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.Type()&os.ModeSymlink != 0 || !entry.Type().IsRegular() {
+		path := filepath.Join(objectDir, name)
+		info, infoErr := entry.Info()
+		if infoErr != nil {
+			report.CorruptObjects = append(report.CorruptObjects, name+" (cannot inspect object)")
+			continue
+		}
+		// DirEntry.Info reports the link itself for symlinks. Never hash a
+		// symlink target while reconciling untrusted workspace contents.
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			report.CorruptObjects = append(report.CorruptObjects, name+" (not a regular file)")
 			continue
 		}
@@ -409,7 +430,6 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 			report.CorruptObjects = append(report.CorruptObjects, name+" (invalid SHA-256 name)")
 			continue
 		}
-		path := filepath.Join(objectDir, name)
 		digest, _, err := fileDigest(path)
 		if err != nil || digest != name {
 			report.CorruptObjects = append(report.CorruptObjects, name+" (content digest mismatch)")
