@@ -25,8 +25,8 @@ func init() {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Evidence imported\nID: %s\nCase: %s\nName: %s\nSHA-256: %s\nSize: %d bytes\n", e.ID, e.CaseID, e.OriginalName, e.SHA256, e.SizeBytes)
-			return nil
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Evidence imported\nID: %s\nCase: %s\nName: %s\nSHA-256: %s\nSize: %d bytes\n", e.ID, e.CaseID, e.OriginalName, e.SHA256, e.SizeBytes)
+			return err
 		},
 	}
 	addCmd.Flags().String("case", "", "Target case ID")
@@ -48,11 +48,13 @@ func init() {
 				return err
 			}
 			if len(items) == 0 {
-				fmt.Println("No evidence found for this case.")
-				return nil
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No evidence found for this case.")
+				return err
 			}
 			for _, e := range items {
-				fmt.Printf("%s  %s  %d bytes  SHA-256 %s\n", e.ID, e.OriginalName, e.SizeBytes, e.SHA256)
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s  %s  %d bytes  SHA-256 %s\n", e.ID, e.OriginalName, e.SizeBytes, e.SHA256); err != nil {
+					return err
+				}
 			}
 			return nil
 		},
@@ -75,8 +77,8 @@ func init() {
 			if !ok {
 				return fmt.Errorf("INTEGRITY FAILURE: %s", e.ID)
 			}
-			fmt.Printf("PASS: %s\nSHA-256: %s\nSize: %d bytes\n", e.ID, e.SHA256, e.SizeBytes)
-			return nil
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "PASS: %s\nSHA-256: %s\nSize: %d bytes\n", e.ID, e.SHA256, e.SizeBytes)
+			return err
 		},
 	}
 	evidenceCmd.AddCommand(addCmd, listCmd, verifyCmd)
@@ -95,8 +97,8 @@ func init() {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("PASS: verified %d audit events\n", count)
-			return nil
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "PASS: verified %d audit events\n", count)
+			return err
 		},
 	}
 	rootCmd.AddCommand(auditCmd)

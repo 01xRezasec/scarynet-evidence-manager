@@ -22,17 +22,33 @@ func init() {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Referenced objects: %d\nVerified objects: %d\n", r.ReferencedObjects, r.VerifiedObjects)
-			printItems := func(label string, items []string) {
-				fmt.Printf("%s: %d\n", label, len(items))
-				for _, item := range items {
-					fmt.Printf("  - %s\n", item)
-				}
+			out := cmd.OutOrStdout()
+			if _, err := fmt.Fprintf(out, "Referenced objects: %d\nVerified objects: %d\n", r.ReferencedObjects, r.VerifiedObjects); err != nil {
+				return err
 			}
-			printItems("Orphaned objects (valid, unreferenced)", r.OrphanedObjects)
-			printItems("Corrupt objects or path mismatches", r.CorruptObjects)
-			printItems("Missing referenced objects", r.MissingObjects)
-			printItems("Staging files requiring review", r.StagingFiles)
+			printItems := func(label string, items []string) error {
+				if _, err := fmt.Fprintf(out, "%s: %d\n", label, len(items)); err != nil {
+					return err
+				}
+				for _, item := range items {
+					if _, err := fmt.Fprintf(out, "  - %s\n", item); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+			if err := printItems("Orphaned objects (valid, unreferenced)", r.OrphanedObjects); err != nil {
+				return err
+			}
+			if err := printItems("Corrupt objects or path mismatches", r.CorruptObjects); err != nil {
+				return err
+			}
+			if err := printItems("Missing referenced objects", r.MissingObjects); err != nil {
+				return err
+			}
+			if err := printItems("Staging files requiring review", r.StagingFiles); err != nil {
+				return err
+			}
 			if len(r.CorruptObjects)+len(r.MissingObjects) > 0 {
 				return fmt.Errorf("storage integrity problems detected; no files were changed")
 			}

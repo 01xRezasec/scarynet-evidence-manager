@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/01xRezasec/scarynet-evidence-manager/internal/store"
 	"github.com/spf13/cobra"
@@ -24,7 +23,7 @@ var rootCmd = &cobra.Command{
 
 func Execute() error {
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		fmt.Fprintln(rootCmd.ErrOrStderr(), "error:", err)
 		return err
 	}
 	return nil
@@ -58,8 +57,8 @@ func init() {
 			if err := store.Initialize(home); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Workspace initialized: %s\n", home)
-			return nil
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Workspace initialized: %s\n", home)
+			return err
 		},
 	})
 }

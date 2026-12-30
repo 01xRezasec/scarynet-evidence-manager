@@ -33,8 +33,8 @@ func init() {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Case created\nID: %s\nTitle: %s\nStatus: %s\n", c.ID, c.Title, c.Status)
-			return nil
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Case created\nID: %s\nTitle: %s\nStatus: %s\n", c.ID, c.Title, c.Status)
+			return err
 		},
 	}
 	caseCreateCmd.Flags().String("title", "", "Human-readable case title")
@@ -53,11 +53,13 @@ func init() {
 				return err
 			}
 			if len(cases) == 0 {
-				fmt.Println("No cases found.")
-				return nil
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No cases found.")
+				return err
 			}
 			for _, c := range cases {
-				fmt.Printf("%s  [%s]  %s  (%s)\n", c.ID, c.Status, c.Title, c.CreatedAt)
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s  [%s]  %s  (%s)\n", c.ID, c.Status, c.Title, c.CreatedAt); err != nil {
+					return err
+				}
 			}
 			return nil
 		},

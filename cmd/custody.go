@@ -27,8 +27,8 @@ func init() {
 			if err := m.RecordCustody(evidenceID, action, note); err != nil {
 				return err
 			}
-			fmt.Printf("Custody event recorded for evidence %s (%s).\n", evidenceID, action)
-			return nil
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Custody event recorded for evidence %s (%s).\n", evidenceID, action)
+			return err
 		},
 	}
 	recordCmd.Flags().String("evidence", "", "Evidence ID")
