@@ -28,4 +28,6 @@ jobs:
       - name: Run tests
         run: go test -race -cover ./...
       - name: Build
-        run: go build -trimpath -ldflags="-s -w" -o dist/sem .
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w" -o dist/sem .
