@@ -35,7 +35,7 @@ jobs:
         run: |
           unformatted="$(gofmt -l .)"
           if [ -n "$unformatted" ]; then
-            printf 'Go files need gofmt:\\n%s\\n' "$unformatted"
+            printf 'Go files need gofmt:\n%s\n' "$unformatted"
             exit 1
           fi
       - name: Verify module metadata

@@ -41,7 +41,7 @@ Go 1.26 or newer to build from source.
     sem audit
     sem storage check
 
-On Windows, run sem.exe. The workspace defaults to the operating system user configuration directory. Set SCARYNET_HOME to use a specific location.
+On Windows, run sem.exe. Use `sem version` to inspect the embedded version, commit, and build date. Release builds inject these values through Go linker flags; local builds report `dev` and `unknown` metadata. The workspace defaults to the operating system user configuration directory. Set SCARYNET_HOME to use a specific location.
 
 ## Storage layout
 

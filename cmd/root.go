@@ -8,6 +8,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var (
+	version   = "dev"
+	commit    = "unknown"
+	buildDate = "unknown"
+)
+
 var rootCmd = &cobra.Command{
 	Use:           "sem",
 	Short:         "ScaryNet Evidence Manager",
@@ -27,14 +33,23 @@ func Execute() error {
 func init() {
 	rootCmd.AddCommand(&cobra.Command{
 		Use:   "version",
-		Short: "Print version information",
-		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Println("ScaryNet Evidence Manager (development build)")
+		Short: "Print version and build information",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, err := fmt.Fprintf(
+				cmd.OutOrStdout(),
+				"ScaryNet Evidence Manager\nVersion: %s\nCommit: %s\nBuild date: %s\n",
+				version,
+				commit,
+				buildDate,
+			)
+			return err
 		},
 	})
 	rootCmd.AddCommand(&cobra.Command{
 		Use:   "init",
 		Short: "Initialize the local evidence workspace",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			home, err := store.DefaultHome()
 			if err != nil {
@@ -43,7 +58,7 @@ func init() {
 			if err := store.Initialize(home); err != nil {
 				return err
 			}
-			fmt.Printf("Workspace initialized: %s\n", home)
+			fmt.Fprintf(cmd.OutOrStdout(), "Workspace initialized: %s\n", home)
 			return nil
 		},
 	})
