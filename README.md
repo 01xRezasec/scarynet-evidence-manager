@@ -65,6 +65,10 @@ sem version
 
 The workspace defaults to the operating system user configuration directory. Set `SCARYNET_HOME` to use a specific location. Run `sem init` after installing SEM and again after upgrading when a schema migration is required; commands refuse uninitialized, outdated, or newer-than-supported workspaces.
 
+## Operator acceptance
+
+Follow [Operator acceptance checks](docs/ACCEPTANCE.md) on each supported operating system before treating a build as accepted for operational use. The checks use an isolated temporary workspace and exercise the complete case, import, verification, custody, audit, storage, and export workflow.
+
 ## Storage layout
 
 - `sem.db`: case and evidence metadata plus audit events.
