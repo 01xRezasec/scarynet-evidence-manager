@@ -228,12 +228,11 @@ func (m *Manager) ImportEvidence(caseID, sourcePath string) (Evidence, error) {
 		return Evidence{}, fmt.Errorf("create evidence object directory: %w", err)
 	}
 	destination := filepath.Join(objectDir, digest)
-	createdObject := false
-	if err := os.Link(tmpPath, destination); err == nil {
-		createdObject = true
-	} else if !errors.Is(err, os.ErrExist) {
-		return Evidence{}, fmt.Errorf("place content-addressed evidence object: %w", err)
-	} else {
+	if err := os.Link(tmpPath, destination); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return Evidence{}, fmt.Errorf("place content-addressed evidence object: %w", err)
+		}
+
 		existingDigest, existingSize, verifyErr := fileDigest(destination)
 		if verifyErr != nil || existingDigest != digest || existingSize != size {
 			return Evidence{}, errors.New("existing content-addressed object failed integrity validation")
@@ -241,7 +240,6 @@ func (m *Manager) ImportEvidence(caseID, sourcePath string) (Evidence, error) {
 	}
 	id, err := newID()
 	if err != nil {
-		if createdObject { _ = os.Remove(destination) }
 		return Evidence{}, err
 	}
 	e := Evidence{
