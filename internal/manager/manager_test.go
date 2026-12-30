@@ -509,7 +509,6 @@ func TestVerifyAuditDetectsSequenceTampering(t *testing.T) {
 	}
 }
 
-
 func TestVerifyEvidenceRejectsDatabasePathSubstitution(t *testing.T) {
 	m := newTestManager(t)
 	c, err := m.CreateCase("Database path substitution", "")
