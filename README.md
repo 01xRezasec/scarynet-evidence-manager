@@ -29,7 +29,7 @@ git clone https://github.com/01xRezasec/scarynet-evidence-manager.git
 cd scarynet-evidence-manager
 go mod tidy
 go test ./...
-go build -trimpath -o sem .
+go build -trimpath .
 ```
 
 On Windows, the resulting executable is `sem.exe`.
