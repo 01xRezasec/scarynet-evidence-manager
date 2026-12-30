@@ -318,15 +318,35 @@ func (m *Manager) RecordCustody(evidenceID, action, note string) error {
 }
 
 func fileDigest(path string) (string, int64, error) {
+	// Inspect the path without following links, then verify that the opened
+	// descriptor still refers to the same regular file.
+	before, err := os.Lstat(path)
+	if err != nil {
+		return "", 0, fmt.Errorf("inspect stored object path: %w", err)
+	}
+	if before.Mode()&os.ModeSymlink != 0 || !before.Mode().IsRegular() {
+		return "", 0, errors.New("stored object is not a regular file")
+	}
+
 	f, err := os.Open(path)
-	if err != nil { return "", 0, err }
+	if err != nil {
+		return "", 0, fmt.Errorf("open stored object: %w", err)
+	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil { return "", 0, err }
-	if !info.Mode().IsRegular() { return "", 0, errors.New("stored object is not a regular file") }
+
+	opened, err := f.Stat()
+	if err != nil {
+		return "", 0, fmt.Errorf("inspect opened stored object: %w", err)
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
+		return "", 0, errors.New("stored object changed during inspection")
+	}
+
 	h := sha256.New()
 	n, err := io.Copy(h, f)
-	if err != nil { return "", n, err }
+	if err != nil {
+		return "", n, fmt.Errorf("hash stored object: %w", err)
+	}
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
 
@@ -465,12 +485,16 @@ func (m *Manager) VerifyAudit() (int, error) {
 	rows,err:=m.DB.Query("SELECT sequence,event_id,event_type,subject_id,actor,occurred_at,payload,previous_hash,event_hash FROM audit_events ORDER BY sequence")
 	if err!=nil { return 0,fmt.Errorf("read audit log: %w",err) }
 	defer rows.Close()
-	expectedPrevious:=genesisHash
-	count:=0
+	expectedPrevious := genesisHash
+	expectedSequence := int64(1)
+	count := 0
 	for rows.Next() {
 		var e AuditEvent
 		if err:=rows.Scan(&e.Sequence,&e.EventID,&e.EventType,&e.SubjectID,&e.Actor,&e.OccurredAt,&e.Payload,&e.Previous,&e.Hash);err!=nil {
 			return count,fmt.Errorf("read audit event: %w",err)
+		}
+		if e.Sequence != expectedSequence {
+			return count, fmt.Errorf("audit chain broken at sequence %d: unexpected sequence number (want %d)", e.Sequence, expectedSequence)
 		}
 		if e.Previous!=expectedPrevious { return count,fmt.Errorf("audit chain broken at sequence %d: previous hash mismatch",e.Sequence) }
 		canonical,err:=json.Marshal(auditPayload{EventID:e.EventID,EventType:e.EventType,SubjectID:e.SubjectID,Actor:e.Actor,OccurredAt:e.OccurredAt,Payload:e.Payload,Previous:e.Previous})
@@ -478,7 +502,8 @@ func (m *Manager) VerifyAudit() (int, error) {
 		sum:=sha256.Sum256(canonical)
 		actual:=hex.EncodeToString(sum[:])
 		if actual!=e.Hash { return count,fmt.Errorf("audit chain broken at sequence %d: event hash mismatch",e.Sequence) }
-		expectedPrevious=e.Hash
+		expectedPrevious = e.Hash
+		expectedSequence++
 		count++
 	}
 	if err:=rows.Err();err!=nil { return count,err }
