@@ -422,3 +422,65 @@ func TestOpenRestrictsExistingDatabaseFilePermissions(t *testing.T) {
 		t.Fatalf("database permissions after Open()=%#o, want 0600", info.Mode().Perm())
 	}
 }
+
+func TestInitializeCreatesPrivateWorkspaceDirectories(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "private-workspace")
+	if err := Initialize(home); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows directory access is governed by ACLs, not POSIX mode bits")
+	}
+	for _, path := range []string{
+		home,
+		filepath.Join(home, "evidence"),
+		filepath.Join(home, "evidence", "sha256"),
+		filepath.Join(home, "staging"),
+	} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s permissions=%#o; group/other access must be disabled", path, info.Mode().Perm())
+		}
+	}
+}
+
+func TestInitializeRejectsWorldAccessibleWorkspaceDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows directory access is governed by ACLs, not POSIX mode bits")
+	}
+	home := filepath.Join(t.TempDir(), "shared-workspace")
+	if err := os.Mkdir(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Initialize(home); err == nil {
+		t.Fatal("Initialize accepted a group/world-accessible workspace directory")
+	}
+	info, err := os.Stat(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("Initialize unexpectedly changed existing directory permissions to %#o", info.Mode().Perm())
+	}
+}
+
+func TestInitializeRejectsSymlinkWorkspaceDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation may require elevated Windows privileges")
+	}
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(root, "workspace-link")
+	if err := os.Symlink(target, home); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+	if err := Initialize(home); err == nil {
+		t.Fatal("Initialize accepted a symlink workspace directory")
+	}
+}

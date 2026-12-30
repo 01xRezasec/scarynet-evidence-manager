@@ -32,10 +32,10 @@ jobs:
           cache: true
       - name: Verify formatting
         shell: bash
-        run: gofmt -w .
+        run: test -z "$(gofmt -l .)"
       - name: Download dependencies
         shell: bash
-        run: go mod tidy
+        run: go mod tidy -diff
       - name: Run tests
         shell: bash
         run: go test -cover -timeout 90s -v ./...

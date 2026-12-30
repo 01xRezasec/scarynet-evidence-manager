@@ -27,6 +27,8 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 ## Planned mitigations
 
 - Content-addressed storage and SHA-256 verification.
+- Private POSIX workspace, evidence, object-store, and staging directories; reject symlink/non-directory workspace paths and unsafe existing directory permissions.
+- Database file mode 0600 on POSIX; Windows access remains dependent on inherited ACLs and must be reviewed by the operator.
 - No-overwrite file creation and restrictive workspace permissions.
 - SQLite transactions and versioned schema migrations (currently versions 1–4).
 - Connection-local SQLite foreign-key enforcement enabled and verified on a pinned connection.

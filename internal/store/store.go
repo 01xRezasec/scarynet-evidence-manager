@@ -66,9 +66,14 @@ func Initialize(home string) error {
 	if err != nil {
 		return fmt.Errorf("resolve workspace path: %w", err)
 	}
-	for _, dir := range []string{abs, filepath.Join(abs, "evidence", "sha256"), filepath.Join(abs, "staging")} {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return fmt.Errorf("create workspace directory %q: %w", dir, err)
+	for _, dir := range []string{
+		abs,
+		filepath.Join(abs, "evidence"),
+		filepath.Join(abs, "evidence", "sha256"),
+		filepath.Join(abs, "staging"),
+	} {
+		if err := ensurePrivateDirectory(dir); err != nil {
+			return fmt.Errorf("secure workspace directory %q: %w", dir, err)
 		}
 	}
 
@@ -437,6 +442,28 @@ func verifyFinalSchema(db *sql.DB) error {
 	return nil
 }
 
+
+// ensurePrivateDirectory creates a SEM-managed directory when absent and
+// rejects symlinks, non-directories, and group/world-accessible POSIX modes.
+// Existing directories are never chmod'ed implicitly: custom workspace
+// permissions must be reviewed and corrected by the operator.
+func ensurePrivateDirectory(path string) error {
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return fmt.Errorf("create directory: %w", err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("inspect directory: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("path must be a real directory, not a symlink or special file")
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("directory permissions are %#o; group and other access must be disabled (expected 0700)", info.Mode().Perm())
+	}
+	return nil
+}
+
 // prepareDatabaseFile ensures the database path is a regular file and applies
 // owner-only POSIX permissions. Windows permissions are governed by inherited
 // ACLs; changing them safely requires Windows-specific ACL management.
@@ -476,6 +503,16 @@ func prepareDatabaseFile(path string) error {
 }
 
 func Open(home string) (*sql.DB, error) {
+	for _, dir := range []string{
+		home,
+		filepath.Join(home, "evidence"),
+		filepath.Join(home, "evidence", "sha256"),
+		filepath.Join(home, "staging"),
+	} {
+		if err := ensurePrivateDirectory(dir); err != nil {
+			return nil, fmt.Errorf("secure workspace directory %q: %w", dir, err)
+		}
+	}
 	dbPath := filepath.Join(home, "sem.db")
 	if err := prepareDatabaseFile(dbPath); err != nil {
 		return nil, err
