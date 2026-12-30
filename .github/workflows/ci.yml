@@ -1,26 +1,22 @@
 name: CI
-
 concurrency:
-  group: sem-ci-${{ github.ref }}-${{ github.sha }}
+  group: sem-ci-\${{ github.ref }}-\${{ github.sha }}
   cancel-in-progress: true
-
 on:
   push:
     branches: [main, "feat/**"]
   pull_request:
     branches: [main]
-
 permissions:
   contents: read
-
 jobs:
   test:
-    name: Test and build (${{ matrix.os }})
+    name: Test and build (\${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: \${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - name: Check out source
@@ -56,7 +52,14 @@ jobs:
         run: |
           mkdir -p dist
           go build -trimpath -ldflags="-s -w" -o dist/sem .
-
+      - name: Run operator acceptance (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/acceptance.sh dist/sem
+      - name: Run operator acceptance (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/acceptance.ps1 -SemPath ./dist/sem.exe
       - name: Cross-compile release targets
         if: runner.os == 'Linux'
         shell: bash
