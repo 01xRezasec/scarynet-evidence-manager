@@ -571,7 +571,6 @@ func TestCheckStorageKeepsPathMismatchedRecordReferenced(t *testing.T) {
 	}
 }
 
-
 func TestListAuditReturnsEventsInSequenceOrder(t *testing.T) {
 	m := newTestManager(t)
 	c, err := m.CreateCase("Audit listing", "")
