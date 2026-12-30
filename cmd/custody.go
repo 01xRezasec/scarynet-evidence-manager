@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/01xRezasec/scarynet-evidence-manager/internal/manager"
 	"github.com/spf13/cobra"
 )
 
