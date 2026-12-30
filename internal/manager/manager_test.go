@@ -207,6 +207,36 @@ func TestCheckStorageFindsOrphanWithoutDeletingIt(t *testing.T) {
 	}
 }
 
+func TestCheckStorageDetectsDatabaseSizeMismatch(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Storage metadata size mismatch", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "evidence.bin")
+	content := []byte("size metadata integrity")
+	if err := os.WriteFile(source, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec("UPDATE evidence SET size_bytes=size_bytes+1 WHERE id=?", e.ID); err != nil {
+		t.Fatal(err)
+	}
+	report, err := m.CheckStorage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.CorruptObjects) != 1 || report.CorruptObjects[0] != e.SHA256+" (database size mismatch)" {
+		t.Fatalf("database size mismatch not reported: %#v", report.CorruptObjects)
+	}
+	if _, ok, err := m.VerifyEvidence(e.ID); err != nil || ok {
+		t.Fatalf("VerifyEvidence accepted inconsistent metadata: ok=%v err=%v", ok, err)
+	}
+}
+
 func TestCheckStorageDetectsMissingAndCorruptObjects(t *testing.T) {
 	m := newTestManager(t)
 	c, err := m.CreateCase("Storage integrity", "")

@@ -411,19 +411,32 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 	objectDir := filepath.Join(m.Home, "evidence", "sha256")
 	stagingDir := filepath.Join(m.Home, "staging")
 
-	rows, err := m.DB.Query("SELECT sha256, stored_path FROM evidence")
+	rows, err := m.DB.Query("SELECT sha256, stored_path, size_bytes FROM evidence")
 	if err != nil {
 		return report, fmt.Errorf("read evidence references: %w", err)
 	}
-	referenced := make(map[string]string)
+	type objectReference struct {
+		path        string
+		size        int64
+		sizeChanged bool
+	}
+	referenced := make(map[string]objectReference)
 	for rows.Next() {
 		var digest, storedPath string
-		if err := rows.Scan(&digest, &storedPath); err != nil {
+		var size int64
+		if err := rows.Scan(&digest, &storedPath, &size); err != nil {
 			rows.Close()
 			return report, fmt.Errorf("read evidence reference: %w", err)
 		}
 		expected := filepath.Join(objectDir, digest)
-		referenced[digest] = expected
+		if existing, ok := referenced[digest]; ok {
+			if existing.size != size {
+				existing.sizeChanged = true
+				referenced[digest] = existing
+			}
+		} else {
+			referenced[digest] = objectReference{path: expected, size: size}
+		}
 		if filepath.Clean(storedPath) != filepath.Clean(expected) {
 			report.CorruptObjects = append(report.CorruptObjects, digest+" (database path mismatch)")
 		}
@@ -464,14 +477,17 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 			report.CorruptObjects = append(report.CorruptObjects, name+" (invalid SHA-256 name)")
 			continue
 		}
-		digest, _, err := fileDigest(path)
+		digest, size, err := fileDigest(path)
 		if err != nil || digest != name {
 			report.CorruptObjects = append(report.CorruptObjects, name+" (content digest mismatch)")
 			continue
 		}
 		seen[name] = true
-		if _, ok := referenced[name]; ok {
+		if reference, ok := referenced[name]; ok {
 			report.VerifiedObjects++
+			if reference.sizeChanged || reference.size != size {
+				report.CorruptObjects = append(report.CorruptObjects, name+" (database size mismatch)")
+			}
 		} else {
 			report.OrphanedObjects = append(report.OrphanedObjects, name)
 		}
