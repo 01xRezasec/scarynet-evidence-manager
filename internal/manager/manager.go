@@ -416,7 +416,6 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 		return report, fmt.Errorf("read evidence references: %w", err)
 	}
 	type objectReference struct {
-		path        string
 		size        int64
 		sizeChanged bool
 	}
@@ -435,7 +434,7 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 				referenced[digest] = existing
 			}
 		} else {
-			referenced[digest] = objectReference{path: expected, size: size}
+			referenced[digest] = objectReference{size: size}
 		}
 		if filepath.Clean(storedPath) != filepath.Clean(expected) {
 			report.CorruptObjects = append(report.CorruptObjects, digest+" (database path mismatch)")
