@@ -58,6 +58,8 @@ try {
         if ($overwriteExit -eq 0) { throw "Export unexpectedly overwrote an existing file" }
         $after = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
         if ($before -ne $after) { throw "Existing export destination changed after rejected overwrite" }
+        # The expected failed native command must not become the script exit code.
+        $global:LASTEXITCODE = 0
 
         Write-Host "Operator acceptance passed."
     } finally { Pop-Location }
