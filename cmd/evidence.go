@@ -124,7 +124,7 @@ func init() {
 			for _, event := range events {
 				if _, err := fmt.Fprintf(
 					out,
-					"#%d %s\\n  Event ID: %s\\n  Subject: %s\\n  Actor: %s\\n  Occurred: %s\\n  Payload: %s\\n  SHA-256: %s\\n",
+					"#%d %s\n  Event ID: %s\n  Subject: %s\n  Actor: %s\n  Occurred: %s\n  Payload: %s\n  SHA-256: %s\n",
 					event.Sequence,
 					event.EventType,
 					event.EventID,
