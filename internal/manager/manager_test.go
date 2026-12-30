@@ -244,3 +244,28 @@ func TestImportDatabaseFailureLeavesDetectableOrphanWithoutAuditEvent(t *testing
  entries,err:=os.ReadDir(filepath.Join(m.Home,"staging")); if err!=nil {t.Fatal(err)}
  if len(entries)!=0 {t.Fatalf("staging temp file not cleaned: %#v",entries)}
 }
+
+
+func TestVerifyAuditDetectsTamperingWhenDatabaseTriggersAreBypassed(t *testing.T) {
+	m := newTestManager(t)
+	if _, err := m.CreateCase("Audit tamper detection", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an administrator bypassing the defense-in-depth triggers.
+	for _, statement := range []string{
+		"DROP TRIGGER audit_events_no_update",
+		"DROP TRIGGER audit_events_no_delete",
+	} {
+		if _, err := m.DB.Exec(statement); err != nil {
+			t.Fatalf("drop audit trigger: %v", err)
+		}
+	}
+	if _, err := m.DB.Exec("UPDATE audit_events SET payload = 'tampered' WHERE sequence = 1"); err != nil {
+		t.Fatalf("simulate audit tampering: %v", err)
+	}
+
+	if _, err := m.VerifyAudit(); err == nil {
+		t.Fatal("VerifyAudit unexpectedly accepted a modified audit event")
+	}
+}
