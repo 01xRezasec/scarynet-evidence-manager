@@ -244,11 +244,11 @@ func TestFailedVersionFourMigrationRollsBackWithoutDroppingLegacyEvidence(t *tes
 	if count != 2 {
 		t.Fatalf("legacy evidence rows after failed migration=%d, want 2", count)
 	}
-	var unique int
-	if err := check.QueryRow("SELECT COUNT(*) FROM pragma_index_list('evidence') WHERE "unique"=1").Scan(&unique); err != nil {
+	hasUnique, err := hasUniqueIndexOnColumn(check, "evidence", "stored_path")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if unique == 0 {
+	if !hasUnique {
 		t.Fatal("failed migration unexpectedly replaced the legacy evidence table")
 	}
 }
