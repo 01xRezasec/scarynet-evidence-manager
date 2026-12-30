@@ -1,0 +1,41 @@
+name: Feature request
+description: Propose a focused improvement to SEM
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What user or operational problem does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed behavior
+      description: Describe the desired behavior without prescribing an implementation prematurely.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and integrity considerations
+      description: Consider evidence confidentiality, integrity, auditability, filesystem behavior, and failure modes.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submission checks
+      options:
+        - label: I checked existing issues and documentation.
+          required: true
+        - label: This request does not disclose sensitive evidence or client data.
+          required: true
