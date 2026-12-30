@@ -529,5 +529,35 @@ func Open(home string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	migrationsTable, err := tableExists(db, "schema_migrations")
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	if !migrationsTable {
+		db.Close()
+		return nil, fmt.Errorf("workspace is not initialized; run sem init first")
+	}
+	version, err := currentSchemaVersion(db)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	if version > latestSchemaVersion {
+		db.Close()
+		return nil, fmt.Errorf("database schema version %d is newer than supported version %d", version, latestSchemaVersion)
+	}
+	if version != latestSchemaVersion {
+		db.Close()
+		return nil, fmt.Errorf("database schema version %d requires initialization or migration; run sem init", version)
+	}
+	if err := verifyForeignKeys(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := verifyFinalSchema(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return db, nil
 }

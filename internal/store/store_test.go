@@ -484,3 +484,43 @@ func TestInitializeRejectsSymlinkWorkspaceDirectory(t *testing.T) {
 		t.Fatal("Initialize accepted a symlink workspace directory")
 	}
 }
+
+
+func TestOpenRejectsUninitializedWorkspace(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "uninitialized")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(home)
+	if err == nil {
+		if db != nil {
+			db.Close()
+		}
+		t.Fatal("Open accepted an uninitialized workspace")
+	}
+}
+
+func TestOpenRejectsFutureSchemaVersion(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "future-workspace")
+	if err := Initialize(home); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(home, "sem.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO schema_migrations(version, applied_at) VALUES(99, 'future')"); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := Open(home)
+	if err == nil {
+		if opened != nil {
+			opened.Close()
+		}
+		t.Fatal("Open accepted a database from a newer schema version")
+	}
+}

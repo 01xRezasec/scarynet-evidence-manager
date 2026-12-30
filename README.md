@@ -61,7 +61,7 @@ sem storage check
 sem version
 ```
 
-The workspace defaults to the operating system user configuration directory. Set `SCARYNET_HOME` to use a specific location.
+The workspace defaults to the operating system user configuration directory. Set `SCARYNET_HOME` to use a specific location. Run `sem init` after installing SEM and again after upgrading when a schema migration is required; commands refuse uninitialized, outdated, or newer-than-supported workspaces.
 
 ## Storage layout
 
