@@ -570,3 +570,39 @@ func TestCheckStorageKeepsPathMismatchedRecordReferenced(t *testing.T) {
 		t.Fatalf("path mismatch caused misleading orphan/missing reports: %#v", report)
 	}
 }
+
+
+func TestListAuditReturnsEventsInSequenceOrder(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Audit listing", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "evidence.bin")
+	if err := os.WriteFile(source, []byte("audit listing evidence"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RecordCustody(e.ID, "transferred", "Handed to reviewer"); err != nil {
+		t.Fatal(err)
+	}
+	events, err := m.ListAudit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 {
+		t.Fatalf("audit event count=%d, want 3", len(events))
+	}
+	wantTypes := []string{"case.created", "evidence.imported", "custody.recorded"}
+	for i, want := range wantTypes {
+		if events[i].Sequence != int64(i+1) || events[i].EventType != want {
+			t.Fatalf("event %d = %#v, want sequence %d and type %q", i, events[i], i+1, want)
+		}
+	}
+	if events[2].SubjectID != e.ID || events[2].Payload == "" {
+		t.Fatalf("custody event missing subject or payload: %#v", events[2])
+	}
+}

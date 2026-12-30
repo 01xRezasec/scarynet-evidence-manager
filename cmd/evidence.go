@@ -85,8 +85,9 @@ func init() {
 	rootCmd.AddCommand(evidenceCmd)
 
 	auditCmd := &cobra.Command{
-		Use: "audit", Short: "Verify the append-only audit event hash chain",
-		Args: cobra.NoArgs,
+		Use:   "audit",
+		Short: "Inspect and verify the append-only audit event log",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			m, err := openManager()
 			if err != nil {
@@ -101,5 +102,44 @@ func init() {
 			return err
 		},
 	}
+	auditListCmd := &cobra.Command{
+		Use:   "list",
+		Short: "List recorded audit and chain-of-custody events",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			m, err := openManager()
+			if err != nil {
+				return err
+			}
+			defer m.Close()
+			events, err := m.ListAudit()
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if len(events) == 0 {
+				_, err := fmt.Fprintln(out, "No audit events found.")
+				return err
+			}
+			for _, event := range events {
+				if _, err := fmt.Fprintf(
+					out,
+					"#%d %s\\n  Event ID: %s\\n  Subject: %s\\n  Actor: %s\\n  Occurred: %s\\n  Payload: %s\\n  SHA-256: %s\\n",
+					event.Sequence,
+					event.EventType,
+					event.EventID,
+					event.SubjectID,
+					event.Actor,
+					event.OccurredAt,
+					event.Payload,
+					event.Hash,
+				); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+	auditCmd.AddCommand(auditListCmd)
 	rootCmd.AddCommand(auditCmd)
 }

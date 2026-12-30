@@ -495,6 +495,38 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 	return report, nil
 }
 
+// ListAudit returns audit events in their recorded sequence order.
+func (m *Manager) ListAudit() ([]AuditEvent, error) {
+	rows, err := m.DB.Query("SELECT sequence,event_id,event_type,subject_id,actor,occurred_at,payload,previous_hash,event_hash FROM audit_events ORDER BY sequence")
+	if err != nil {
+		return nil, fmt.Errorf("list audit events: %w", err)
+	}
+	defer rows.Close()
+
+	var events []AuditEvent
+	for rows.Next() {
+		var event AuditEvent
+		if err := rows.Scan(
+			&event.Sequence,
+			&event.EventID,
+			&event.EventType,
+			&event.SubjectID,
+			&event.Actor,
+			&event.OccurredAt,
+			&event.Payload,
+			&event.Previous,
+			&event.Hash,
+		); err != nil {
+			return nil, fmt.Errorf("read audit event: %w", err)
+		}
+		events = append(events, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate audit events: %w", err)
+	}
+	return events, nil
+}
+
 func (m *Manager) VerifyAudit() (int, error) {
 	rows, err := m.DB.Query("SELECT sequence,event_id,event_type,subject_id,actor,occurred_at,payload,previous_hash,event_hash FROM audit_events ORDER BY sequence")
 	if err != nil {
