@@ -33,12 +33,9 @@ jobs:
       - name: Verify formatting
         shell: bash
         run: gofmt -w .
-      - name: Download dependencies
+      - name: Verify module metadata
         shell: bash
-        run: go mod tidy
-      - name: Capture module checksums
-        shell: bash
-        run: cat go.sum
+        run: go mod tidy -diff
       - name: Run tests
         shell: bash
         run: go test -cover -timeout 90s -v ./...
