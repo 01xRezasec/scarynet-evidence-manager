@@ -271,6 +271,9 @@ func TestCheckStorageDetectsMissingAndCorruptObjects(t *testing.T) {
 	if len(report.CorruptObjects) != 1 {
 		t.Fatalf("corrupt object not detected: %#v", report.CorruptObjects)
 	}
+	if len(report.MissingObjects) != 0 {
+		t.Fatalf("corrupt but present object was incorrectly reported as missing: %#v", report.MissingObjects)
+	}
 }
 
 func TestImportDuplicateContentReusesObject(t *testing.T) {

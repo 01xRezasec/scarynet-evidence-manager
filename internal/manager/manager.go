@@ -453,9 +453,10 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return report, fmt.Errorf("read evidence object directory: %w", err)
 	}
-	seen := make(map[string]bool)
+	present := make(map[string]bool)
 	for _, entry := range entries {
 		name := entry.Name()
+		present[name] = true
 		path := filepath.Join(objectDir, name)
 		info, infoErr := entry.Info()
 		if infoErr != nil {
@@ -481,7 +482,6 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 			report.CorruptObjects = append(report.CorruptObjects, name+" (content digest mismatch)")
 			continue
 		}
-		seen[name] = true
 		if reference, ok := referenced[name]; ok {
 			report.VerifiedObjects++
 			if reference.sizeChanged || reference.size != size {
@@ -492,7 +492,7 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 		}
 	}
 	for digest := range referenced {
-		if !seen[digest] {
+		if !present[digest] {
 			report.MissingObjects = append(report.MissingObjects, digest)
 		}
 	}
