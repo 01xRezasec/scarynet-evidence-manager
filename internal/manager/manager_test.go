@@ -269,3 +269,35 @@ func TestVerifyAuditDetectsTamperingWhenDatabaseTriggersAreBypassed(t *testing.T
 		t.Fatal("VerifyAudit unexpectedly accepted a modified audit event")
 	}
 }
+
+func TestImportCreatesPrivateEvidenceObject(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Private object permissions", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "private-evidence.bin")
+	if err := os.WriteFile(source, []byte("sensitive evidence"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := m.ImportEvidence(c.ID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(evidence.StoredPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm()&0o077 != 0 {
+			t.Fatalf("stored evidence permissions=%#o; group/other access must be disabled", info.Mode().Perm())
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(m.Home, "staging"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("staging directory contains leftovers after successful import: %#v", entries)
+	}
+}
