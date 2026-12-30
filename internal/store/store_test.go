@@ -485,7 +485,6 @@ func TestInitializeRejectsSymlinkWorkspaceDirectory(t *testing.T) {
 	}
 }
 
-
 func TestOpenRejectsUninitializedWorkspace(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "uninitialized")
 	if err := os.MkdirAll(home, 0o700); err != nil {
@@ -524,7 +523,6 @@ func TestOpenRejectsFutureSchemaVersion(t *testing.T) {
 		t.Fatal("Open accepted a database from a newer schema version")
 	}
 }
-
 
 func TestOpenRejectsMissingAuditImmutabilityTrigger(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "missing-trigger-workspace")
