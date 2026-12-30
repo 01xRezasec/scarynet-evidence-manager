@@ -20,6 +20,7 @@ SEM helps an operator preserve imported files, check their integrity, organize t
 - [How it works](#how-it-works)
 - [Supported platforms](#supported-platforms)
 - [Download and install](#download-and-install)
+- [Complete operator documentation](#complete-operator-documentation)
 - [Build from source](#build-from-source)
 - [Quick start](#quick-start)
 - [Command reference](#command-reference)
@@ -125,6 +126,24 @@ Get-FileHash .\sem_v1.0.0_windows_amd64.zip -Algorithm SHA256
 ```
 
 Compare the displayed digest with the corresponding entry in `SHA256SUMS`. A checksum downloaded from the same untrusted source as the archive is not an independent authenticity guarantee.
+
+## Complete operator documentation
+
+The README is the project overview. The detailed operator documentation is maintained separately:
+
+| Guide | What it covers |
+| --- | --- |
+| [Installation](docs/INSTALLATION.md) | Supported binaries, checksum verification, Windows/Linux installation, and troubleshooting |
+| [User Guide](docs/USER_GUIDE.md) | Complete workflow from workspace initialization through evidence export |
+| [Command Reference](docs/COMMAND_REFERENCE.md) | Commands, arguments, flags, outputs, and v1.0.0 scope |
+| [Evidence Workflow](docs/EVIDENCE_WORKFLOW.md) | Intake, independent hash comparison, custody, verification, and export practices |
+| [Operations and Backup](docs/OPERATIONS.md) | Workspace layout, access control, backups, restore testing, and recovery |
+| [Architecture](docs/ARCHITECTURE.md) | Components, data layout, integrity design, and schema migrations |
+| [Threat Model](docs/THREAT_MODEL.md) | Assets, trust boundaries, mitigations, and out-of-scope threats |
+| [Security Policy](docs/SECURITY.md) | Responsible vulnerability reporting and security expectations |
+| [Operator Acceptance](docs/ACCEPTANCE.md) | Local acceptance checks and CI coverage |
+| [Release Process](docs/RELEASING.md) | Tagged build and release procedure |
+| [Changelog](CHANGELOG.md) | Published version history |
 
 ## Build from source
 
@@ -311,7 +330,7 @@ Before proposing a change:
 4. Run formatting, tests, and relevant operator-acceptance checks.
 5. Never include real evidence, client data, credentials, or secrets in commits or test fixtures.
 
-See [Architecture](docs/ARCHITECTURE.md), [Release packaging](docs/RELEASING.md), and [Changelog](CHANGELOG.md).
+See the [Architecture](docs/ARCHITECTURE.md), [User Guide](docs/USER_GUIDE.md), [Command Reference](docs/COMMAND_REFERENCE.md), [Release packaging](docs/RELEASING.md), and [Changelog](CHANGELOG.md).
 
 ## Reporting security issues
 
