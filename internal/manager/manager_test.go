@@ -508,3 +508,66 @@ func TestVerifyAuditDetectsSequenceTampering(t *testing.T) {
 		t.Fatal("VerifyAudit accepted a modified audit sequence")
 	}
 }
+
+
+func TestVerifyEvidenceRejectsDatabasePathSubstitution(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Database path substitution", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "evidence.bin")
+	if err := os.WriteFile(source, []byte("canonical evidence"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.bin")
+	if err := os.WriteFile(outside, []byte("outside file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec("UPDATE evidence SET stored_path=? WHERE id=?", outside, e.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := m.VerifyEvidence(e.ID); err == nil {
+		t.Fatal("VerifyEvidence accepted a database path outside canonical object storage")
+	}
+}
+
+func TestCheckStorageKeepsPathMismatchedRecordReferenced(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Storage path mismatch", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "evidence.bin")
+	if err := os.WriteFile(source, []byte("canonical evidence"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.bin")
+	if err := os.WriteFile(outside, []byte("outside file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec("UPDATE evidence SET stored_path=? WHERE id=?", outside, e.ID); err != nil {
+		t.Fatal(err)
+	}
+	report, err := m.CheckStorage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.ReferencedObjects != 1 || report.VerifiedObjects != 1 {
+		t.Fatalf("canonical object was not tracked as referenced: %#v", report)
+	}
+	if len(report.CorruptObjects) != 1 || report.CorruptObjects[0] != e.SHA256+" (database path mismatch)" {
+		t.Fatalf("path mismatch not reported exactly once: %#v", report.CorruptObjects)
+	}
+	if len(report.OrphanedObjects) != 0 || len(report.MissingObjects) != 0 {
+		t.Fatalf("path mismatch caused misleading orphan/missing reports: %#v", report)
+	}
+}

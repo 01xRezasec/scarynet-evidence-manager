@@ -376,7 +376,18 @@ func (m *Manager) VerifyEvidence(evidenceID string) (Evidence, bool, error) {
 		}
 		return e, false, fmt.Errorf("read evidence record: %w", err)
 	}
-	digest, size, err := fileDigest(e.StoredPath)
+	if len(e.SHA256) != sha256.Size*2 || strings.ToLower(e.SHA256) != e.SHA256 {
+		return e, false, errors.New("evidence record contains an invalid SHA-256 digest")
+	}
+	if _, err := hex.DecodeString(e.SHA256); err != nil {
+		return e, false, errors.New("evidence record contains an invalid SHA-256 digest")
+	}
+	expectedPath := filepath.Join(m.Home, "evidence", "sha256", e.SHA256)
+	if filepath.Clean(e.StoredPath) != filepath.Clean(expectedPath) {
+		return e, false, errors.New("evidence record points outside its canonical content-addressed storage path")
+	}
+
+	digest, size, err := fileDigest(expectedPath)
 	if err != nil {
 		return e, false, fmt.Errorf("verify stored evidence: %w", err)
 	}
@@ -412,11 +423,10 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 			return report, fmt.Errorf("read evidence reference: %w", err)
 		}
 		expected := filepath.Join(objectDir, digest)
+		referenced[digest] = expected
 		if filepath.Clean(storedPath) != filepath.Clean(expected) {
 			report.CorruptObjects = append(report.CorruptObjects, digest+" (database path mismatch)")
-			continue
 		}
-		referenced[digest] = expected
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
