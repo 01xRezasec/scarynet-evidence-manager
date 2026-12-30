@@ -20,7 +20,7 @@ try {
         Invoke-Sem -SemArgs @("init") | Out-Host
         $caseOutput = Invoke-Sem -SemArgs @("case", "create", "--title", "SEM operator acceptance", "--notes", "Temporary acceptance data")
         $caseOutput | Out-Host
-        $caseId = [regex]::Match(($caseOutput -join [Environment]::NewLine), '(?m)^ID: (\S+)$').Groups[1].Value
+        $caseId = [regex]::Match(($caseOutput -join [Environment]::NewLine), '(?m)^ID:\s*([a-fA-F0-9]+)').Groups[1].Value
         if (-not $caseId) { throw "Could not read case ID" }
 
         $source = Join-Path $tempRoot "evidence.txt"
@@ -28,7 +28,7 @@ try {
         [IO.File]::WriteAllText($source, "ScaryNet SEM operator acceptance evidence" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
         $importOutput = Invoke-Sem -SemArgs @("evidence", "add", "--case", $caseId, $source)
         $importOutput | Out-Host
-        $evidenceId = [regex]::Match(($importOutput -join [Environment]::NewLine), '(?m)^ID: (\S+)$').Groups[1].Value
+        $evidenceId = [regex]::Match(($importOutput -join [Environment]::NewLine), '(?m)^ID:\s*([a-fA-F0-9]+)').Groups[1].Value
         if (-not $evidenceId) { throw "Could not read evidence ID" }
 
         Invoke-Sem -SemArgs @("case", "list") | Out-Host
