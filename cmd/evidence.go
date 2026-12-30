@@ -1,0 +1,65 @@
+package cmd
+
+import (
+	"fmt"
+
+	"github.com/01xRezasec/scarynet-evidence-manager/internal/manager"
+	"github.com/spf13/cobra"
+)
+
+func init() {
+	evidenceCmd:=&cobra.Command{Use:"evidence",Short:"Import, list, and verify digital evidence"}
+	addCmd:=&cobra.Command{
+		Use:"add",Short:"Import a file into a case using content-addressed storage",
+		Args:cobra.ExactArgs(1),
+		RunE:func(cmd *cobra.Command,args []string)error{
+			caseID,_:=cmd.Flags().GetString("case")
+			if caseID=="" {return fmt.Errorf("--case is required")}
+			m,err:=openManager();if err!=nil{return err};defer m.Close()
+			e,err:=m.ImportEvidence(caseID,args[0]);if err!=nil{return err}
+			fmt.Printf("Evidence imported\nID: %s\nCase: %s\nName: %s\nSHA-256: %s\nSize: %d bytes\n",e.ID,e.CaseID,e.OriginalName,e.SHA256,e.SizeBytes)
+			return nil
+		},
+	}
+	addCmd.Flags().String("case","","Target case ID")
+	_ = addCmd.MarkFlagRequired("case")
+	listCmd:=&cobra.Command{
+		Use:"list",Short:"List evidence in a case",Args:cobra.NoArgs,
+		RunE:func(cmd *cobra.Command,args []string)error{
+			caseID,_:=cmd.Flags().GetString("case")
+			if caseID=="" {return fmt.Errorf("--case is required")}
+			m,err:=openManager();if err!=nil{return err};defer m.Close()
+			items,err:=m.ListEvidence(caseID);if err!=nil{return err}
+			if len(items)==0 {fmt.Println("No evidence found for this case.");return nil}
+			for _,e:=range items {fmt.Printf("%s  %s  %d bytes  SHA-256 %s\n",e.ID,e.OriginalName,e.SizeBytes,e.SHA256)}
+			return nil
+		},
+	}
+	listCmd.Flags().String("case","","Case ID")
+	_ = listCmd.MarkFlagRequired("case")
+	verifyCmd:=&cobra.Command{
+		Use:"verify EVIDENCE_ID",Short:"Recalculate SHA-256 and verify stored evidence",
+		Args:cobra.ExactArgs(1),
+		RunE:func(cmd *cobra.Command,args []string)error{
+			m,err:=openManager();if err!=nil{return err};defer m.Close()
+			e,ok,err:=m.VerifyEvidence(args[0]);if err!=nil{return err}
+			if !ok {return fmt.Errorf("INTEGRITY FAILURE: %s",e.ID)}
+			fmt.Printf("PASS: %s\nSHA-256: %s\nSize: %d bytes\n",e.ID,e.SHA256,e.SizeBytes)
+			return nil
+		},
+	}
+	evidenceCmd.AddCommand(addCmd,listCmd,verifyCmd)
+	rootCmd.AddCommand(evidenceCmd)
+
+	auditCmd:=&cobra.Command{
+		Use:"audit",Short:"Verify the append-only audit event hash chain",
+		Args:cobra.NoArgs,
+		RunE:func(cmd *cobra.Command,args []string)error{
+			m,err:=openManager();if err!=nil{return err};defer m.Close()
+			count,err:=m.VerifyAudit();if err!=nil{return err}
+			fmt.Printf("PASS: verified %d audit events\n",count)
+			return nil
+		},
+	}
+	rootCmd.AddCommand(auditCmd)
+}

@@ -9,36 +9,102 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schema = "PRAGMA foreign_keys = ON;" +
-	"CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);" +
-	"CREATE TABLE IF NOT EXISTS cases (id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK(length(trim(title)) > 0), notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')));" +
-	"CREATE TABLE IF NOT EXISTS evidence (id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id), original_name TEXT NOT NULL, sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0), stored_path TEXT NOT NULL UNIQUE, imported_at TEXT NOT NULL);" +
-	"CREATE INDEX IF NOT EXISTS idx_evidence_case_id ON evidence(case_id);" +
-	"CREATE INDEX IF NOT EXISTS idx_evidence_sha256 ON evidence(sha256);" +
-	"CREATE TABLE IF NOT EXISTS audit_events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE, event_type TEXT NOT NULL, subject_id TEXT NOT NULL, actor TEXT NOT NULL, occurred_at TEXT NOT NULL, previous_hash TEXT NOT NULL, event_hash TEXT NOT NULL UNIQUE);"
+const schema = `
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    applied_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cases (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'closed'))
+);
+CREATE TABLE IF NOT EXISTS evidence (
+    id TEXT PRIMARY KEY,
+    case_id TEXT NOT NULL REFERENCES cases(id),
+    original_name TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+    stored_path TEXT NOT NULL UNIQUE,
+    imported_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_case_id ON evidence(case_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_sha256 ON evidence(sha256);
+CREATE TABLE IF NOT EXISTS audit_events (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT NOT NULL UNIQUE,
+    event_type TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    payload TEXT NOT NULL DEFAULT '',
+    previous_hash TEXT NOT NULL,
+    event_hash TEXT NOT NULL UNIQUE
+);
+`
 
 func DefaultHome() (string, error) {
 	if configured := os.Getenv("SCARYNET_HOME"); configured != "" {
 		return filepath.Abs(configured)
 	}
 	base, err := os.UserConfigDir()
-	if err != nil { return "", fmt.Errorf("resolve user config directory: %w", err) }
+	if err != nil {
+		return "", fmt.Errorf("resolve user config directory: %w", err)
+	}
 	return filepath.Join(base, "scarynet", "evidence-manager"), nil
 }
 
 func Initialize(home string) error {
 	abs, err := filepath.Abs(home)
-	if err != nil { return fmt.Errorf("resolve workspace path: %w", err) }
+	if err != nil {
+		return fmt.Errorf("resolve workspace path: %w", err)
+	}
 	for _, dir := range []string{abs, filepath.Join(abs, "evidence", "sha256"), filepath.Join(abs, "staging")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("create workspace directory %q: %w", dir, err)
 		}
 	}
 	db, err := sql.Open("sqlite", filepath.Join(abs, "sem.db"))
-	if err != nil { return fmt.Errorf("open database: %w", err) }
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
 	defer db.Close()
-	if _, err := db.Exec(schema); err != nil { return fmt.Errorf("initialize database schema: %w", err) }
+	if _, err := db.Exec(schema); err != nil {
+		return fmt.Errorf("initialize database schema: %w", err)
+	}
+	// Upgrade databases created by the initial foundation schema.
+	rows, err := db.Query("PRAGMA table_info(audit_events)")
+	if err != nil {
+		return fmt.Errorf("inspect audit schema: %w", err)
+	}
+	hasPayload := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, dataType string
+		var defaultValue any
+		if err := rows.Scan(&cid, &name, &dataType, &notnull, &defaultValue, &pk); err != nil {
+			rows.Close()
+			return fmt.Errorf("read audit schema: %w", err)
+		}
+		if name == "payload" {
+			hasPayload = true
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close audit schema inspection: %w", err)
+	}
+	if !hasPayload {
+		if _, err := db.Exec("ALTER TABLE audit_events ADD COLUMN payload TEXT NOT NULL DEFAULT ''"); err != nil {
+			return fmt.Errorf("upgrade audit schema: %w", err)
+		}
+	}
 	if _, err := db.Exec("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, datetime('now'))"); err != nil {
+		return fmt.Errorf("record schema migration: %w", err)
+	}
+	if _, err := db.Exec("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, datetime('now'))"); err != nil {
 		return fmt.Errorf("record schema migration: %w", err)
 	}
 	return nil
@@ -46,9 +112,17 @@ func Initialize(home string) error {
 
 func Open(home string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", filepath.Join(home, "sem.db"))
-	if err != nil { return nil, fmt.Errorf("open database: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
 	db.SetMaxOpenConns(1)
-	if err := db.Ping(); err != nil { db.Close(); return nil, fmt.Errorf("connect to database: %w", err) }
-	if _, err := db.Exec("PRAGMA foreign_keys = ON"); err != nil { db.Close(); return nil, fmt.Errorf("enable foreign keys: %w", err) }
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("connect to database: %w", err)
+	}
+	if _, err := db.Exec("PRAGMA foreign_keys = ON"); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("enable foreign keys: %w", err)
+	}
 	return db, nil
 }

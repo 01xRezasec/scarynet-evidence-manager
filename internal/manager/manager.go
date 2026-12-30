@@ -1,0 +1,337 @@
+package manager
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/01xRezasec/scarynet-evidence-manager/internal/store"
+)
+
+const genesisHash = "0000000000000000000000000000000000000000000000000000000000000000"
+
+type Manager struct {
+	Home string
+	DB   *sql.DB
+}
+
+type Case struct {
+	ID        string
+	Title     string
+	Notes     string
+	Status    string
+	CreatedAt string
+}
+
+type Evidence struct {
+	ID           string
+	CaseID       string
+	OriginalName string
+	SHA256       string
+	SizeBytes    int64
+	StoredPath   string
+	ImportedAt   string
+}
+
+type auditPayload struct {
+	EventID    string `json:"event_id"`
+	EventType  string `json:"event_type"`
+	SubjectID  string `json:"subject_id"`
+	Actor      string `json:"actor"`
+	OccurredAt string `json:"occurred_at"`
+	Payload    string `json:"payload"`
+	Previous   string `json:"previous_hash"`
+}
+
+type AuditEvent struct {
+	Sequence   int64
+	EventID    string
+	EventType  string
+	SubjectID  string
+	Actor      string
+	OccurredAt string
+	Payload    string
+	Previous   string
+	Hash       string
+}
+
+func Open(home string) (*Manager, error) {
+	db, err := store.Open(home)
+	if err != nil {
+		return nil, err
+	}
+	return &Manager{Home: home, DB: db}, nil
+}
+
+func (m *Manager) Close() error { return m.DB.Close() }
+
+func newID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("generate identifier: %w", err)
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+func nowUTC() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+
+func actorName() string {
+	u, err := user.Current()
+	if err == nil && u.Username != "" {
+		return u.Username
+	}
+	return "unknown"
+}
+
+func appendAudit(tx *sql.Tx, eventType, subjectID, payload string) error {
+	var previous string
+	err := tx.QueryRow("SELECT event_hash FROM audit_events ORDER BY sequence DESC LIMIT 1").Scan(&previous)
+	if errors.Is(err, sql.ErrNoRows) {
+		previous = genesisHash
+	} else if err != nil {
+		return fmt.Errorf("read previous audit hash: %w", err)
+	}
+	id, err := newID()
+	if err != nil {
+		return err
+	}
+	event := auditPayload{
+		EventID: id, EventType: eventType, SubjectID: subjectID,
+		Actor: actorName(), OccurredAt: nowUTC(), Payload: payload, Previous: previous,
+	}
+	canonical, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("serialize audit event: %w", err)
+	}
+	sum := sha256.Sum256(canonical)
+	hash := hex.EncodeToString(sum[:])
+	_, err = tx.Exec(
+		"INSERT INTO audit_events(event_id,event_type,subject_id,actor,occurred_at,payload,previous_hash,event_hash) VALUES(?,?,?,?,?,?,?,?)",
+		event.EventID, event.EventType, event.SubjectID, event.Actor, event.OccurredAt, event.Payload, event.Previous, hash,
+	)
+	if err != nil {
+		return fmt.Errorf("append audit event: %w", err)
+	}
+	return nil
+}
+
+func (m *Manager) CreateCase(title, notes string) (Case, error) {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return Case{}, errors.New("case title must not be empty")
+	}
+	id, err := newID()
+	if err != nil {
+		return Case{}, err
+	}
+	c := Case{ID: id, Title: title, Notes: strings.TrimSpace(notes), Status: "open", CreatedAt: nowUTC()}
+	tx, err := m.DB.Begin()
+	if err != nil {
+		return Case{}, fmt.Errorf("begin case transaction: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("INSERT INTO cases(id,title,notes,created_at,status) VALUES(?,?,?,?,?)", c.ID, c.Title, c.Notes, c.CreatedAt, c.Status); err != nil {
+		return Case{}, fmt.Errorf("create case: %w", err)
+	}
+	payload, _ := json.Marshal(map[string]string{"title": c.Title})
+	if err := appendAudit(tx, "case.created", c.ID, string(payload)); err != nil {
+		return Case{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Case{}, fmt.Errorf("commit case: %w", err)
+	}
+	return c, nil
+}
+
+func (m *Manager) ListCases() ([]Case, error) {
+	rows, err := m.DB.Query("SELECT id,title,notes,status,created_at FROM cases ORDER BY created_at DESC")
+	if err != nil {
+		return nil, fmt.Errorf("list cases: %w", err)
+	}
+	defer rows.Close()
+	var out []Case
+	for rows.Next() {
+		var c Case
+		if err := rows.Scan(&c.ID, &c.Title, &c.Notes, &c.Status, &c.CreatedAt); err != nil {
+			return nil, fmt.Errorf("read case: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (m *Manager) ImportEvidence(caseID, sourcePath string) (Evidence, error) {
+	var exists int
+	if err := m.DB.QueryRow("SELECT 1 FROM cases WHERE id=? AND status='open'", caseID).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Evidence{}, errors.New("case does not exist or is closed")
+		}
+		return Evidence{}, fmt.Errorf("check case: %w", err)
+	}
+	absSource, err := filepath.Abs(sourcePath)
+	if err != nil {
+		return Evidence{}, fmt.Errorf("resolve evidence path: %w", err)
+	}
+	before, err := os.Lstat(absSource)
+	if err != nil {
+		return Evidence{}, fmt.Errorf("inspect evidence source: %w", err)
+	}
+	if before.Mode()&os.ModeSymlink != 0 || !before.Mode().IsRegular() {
+		return Evidence{}, errors.New("evidence source must be a regular file, not a symlink")
+	}
+	src, err := os.Open(absSource)
+	if err != nil {
+		return Evidence{}, fmt.Errorf("open evidence source: %w", err)
+	}
+	defer src.Close()
+	opened, err := src.Stat()
+	if err != nil {
+		return Evidence{}, fmt.Errorf("stat evidence source: %w", err)
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
+		return Evidence{}, errors.New("evidence source changed during inspection")
+	}
+
+	stagingDir := filepath.Join(m.Home, "staging")
+	tmp, err := os.CreateTemp(stagingDir, "import-*.part")
+	if err != nil {
+		return Evidence{}, fmt.Errorf("create staging file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	h := sha256.New()
+	size, copyErr := io.Copy(io.MultiWriter(tmp, h), src)
+	if copyErr != nil {
+		tmp.Close()
+		return Evidence{}, fmt.Errorf("copy evidence to staging: %w", copyErr)
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return Evidence{}, fmt.Errorf("sync staged evidence: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return Evidence{}, fmt.Errorf("close staged evidence: %w", err)
+	}
+	digest := hex.EncodeToString(h.Sum(nil))
+	objectDir := filepath.Join(m.Home, "evidence", "sha256")
+	if err := os.MkdirAll(objectDir, 0o700); err != nil {
+		return Evidence{}, fmt.Errorf("create evidence object directory: %w", err)
+	}
+	destination := filepath.Join(objectDir, digest)
+	createdObject := false
+	if err := os.Link(tmpPath, destination); err == nil {
+		createdObject = true
+	} else if !errors.Is(err, os.ErrExist) {
+		return Evidence{}, fmt.Errorf("place content-addressed evidence object: %w", err)
+	} else {
+		existingDigest, existingSize, verifyErr := fileDigest(destination)
+		if verifyErr != nil || existingDigest != digest || existingSize != size {
+			return Evidence{}, errors.New("existing content-addressed object failed integrity validation")
+		}
+	}
+	id, err := newID()
+	if err != nil {
+		if createdObject { _ = os.Remove(destination) }
+		return Evidence{}, err
+	}
+	e := Evidence{
+		ID: id, CaseID: caseID, OriginalName: filepath.Base(absSource),
+		SHA256: digest, SizeBytes: size, StoredPath: destination, ImportedAt: nowUTC(),
+	}
+	tx, err := m.DB.Begin()
+	if err != nil {
+		if createdObject { _ = os.Remove(destination) }
+		return Evidence{}, fmt.Errorf("begin evidence transaction: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("INSERT INTO evidence(id,case_id,original_name,sha256,size_bytes,stored_path,imported_at) VALUES(?,?,?,?,?,?,?)",
+		e.ID, e.CaseID, e.OriginalName, e.SHA256, e.SizeBytes, e.StoredPath, e.ImportedAt); err != nil {
+		if createdObject { _ = os.Remove(destination) }
+		return Evidence{}, fmt.Errorf("record evidence: %w", err)
+	}
+	payload, _ := json.Marshal(map[string]any{"sha256": e.SHA256, "size_bytes": e.SizeBytes, "name": e.OriginalName})
+	if err := appendAudit(tx, "evidence.imported", e.ID, string(payload)); err != nil {
+		if createdObject { _ = os.Remove(destination) }
+		return Evidence{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		if createdObject { _ = os.Remove(destination) }
+		return Evidence{}, fmt.Errorf("commit evidence import: %w", err)
+	}
+	return e, nil
+}
+
+func fileDigest(path string) (string, int64, error) {
+	f, err := os.Open(path)
+	if err != nil { return "", 0, err }
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil { return "", 0, err }
+	if !info.Mode().IsRegular() { return "", 0, errors.New("stored object is not a regular file") }
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil { return "", n, err }
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+func (m *Manager) ListEvidence(caseID string) ([]Evidence, error) {
+	rows, err := m.DB.Query("SELECT id,case_id,original_name,sha256,size_bytes,stored_path,imported_at FROM evidence WHERE case_id=? ORDER BY imported_at DESC", caseID)
+	if err != nil { return nil, fmt.Errorf("list evidence: %w", err) }
+	defer rows.Close()
+	var out []Evidence
+	for rows.Next() {
+		var e Evidence
+		if err := rows.Scan(&e.ID,&e.CaseID,&e.OriginalName,&e.SHA256,&e.SizeBytes,&e.StoredPath,&e.ImportedAt); err != nil {
+			return nil, fmt.Errorf("read evidence: %w", err)
+		}
+		out = append(out,e)
+	}
+	return out, rows.Err()
+}
+
+func (m *Manager) VerifyEvidence(evidenceID string) (Evidence, bool, error) {
+	var e Evidence
+	err := m.DB.QueryRow("SELECT id,case_id,original_name,sha256,size_bytes,stored_path,imported_at FROM evidence WHERE id=?", evidenceID).
+		Scan(&e.ID,&e.CaseID,&e.OriginalName,&e.SHA256,&e.SizeBytes,&e.StoredPath,&e.ImportedAt)
+	if err != nil {
+		if errors.Is(err,sql.ErrNoRows) { return e,false,errors.New("evidence record not found") }
+		return e,false,fmt.Errorf("read evidence record: %w",err)
+	}
+	digest,size,err:=fileDigest(e.StoredPath)
+	if err!=nil { return e,false,fmt.Errorf("verify stored evidence: %w",err) }
+	return e,digest==e.SHA256 && size==e.SizeBytes,nil
+}
+
+func (m *Manager) VerifyAudit() (int, error) {
+	rows,err:=m.DB.Query("SELECT sequence,event_id,event_type,subject_id,actor,occurred_at,payload,previous_hash,event_hash FROM audit_events ORDER BY sequence")
+	if err!=nil { return 0,fmt.Errorf("read audit log: %w",err) }
+	defer rows.Close()
+	expectedPrevious:=genesisHash
+	count:=0
+	for rows.Next() {
+		var e AuditEvent
+		if err:=rows.Scan(&e.Sequence,&e.EventID,&e.EventType,&e.SubjectID,&e.Actor,&e.OccurredAt,&e.Payload,&e.Previous,&e.Hash);err!=nil {
+			return count,fmt.Errorf("read audit event: %w",err)
+		}
+		if e.Previous!=expectedPrevious { return count,fmt.Errorf("audit chain broken at sequence %d: previous hash mismatch",e.Sequence) }
+		canonical,err:=json.Marshal(auditPayload{EventID:e.EventID,EventType:e.EventType,SubjectID:e.SubjectID,Actor:e.Actor,OccurredAt:e.OccurredAt,Payload:e.Payload,Previous:e.Previous})
+		if err!=nil { return count,fmt.Errorf("serialize audit event %d: %w",e.Sequence,err) }
+		sum:=sha256.Sum256(canonical)
+		actual:=hex.EncodeToString(sum[:])
+		if actual!=e.Hash { return count,fmt.Errorf("audit chain broken at sequence %d: event hash mismatch",e.Sequence) }
+		expectedPrevious=e.Hash
+		count++
+	}
+	if err:=rows.Err();err!=nil { return count,err }
+	return count,nil
+}

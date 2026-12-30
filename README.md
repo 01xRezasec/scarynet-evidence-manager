@@ -4,33 +4,23 @@
 
 ScaryNet Evidence Manager (SEM) is a local-first command-line tool for managing digital evidence during authorized security assessments, Red Team operations, incident response, and digital forensics.
 
-> Development status: foundation in progress. This repository is not yet a production-ready evidence-handling system.
+> Development status: active development. Not yet declared production-ready.
 
-## Design principles
+## Current capabilities
 
-- Local-first; no cloud account or hosted service required.
-- Preserve evidence as imported; never silently overwrite an existing object.
-- Content-addressed storage using SHA-256.
-- Transactional metadata with SQLite.
-- Auditable case and custody operations.
-- Explicit verification and honest security boundaries.
-- Cross-platform distribution where practical.
-
-## Planned v1 capabilities
-
-- Initialize a secure local workspace.
-- Create and manage cases.
-- Import evidence into content-addressed storage.
-- Verify evidence integrity against recorded SHA-256 digests.
-- Record chain-of-custody events in a hash-linked audit log.
-- Export evidence manifests and case reports.
-- Backup and restore workspace data.
+- Initialize a local workspace with SQLite metadata and private directories.
+- Create and list cases.
+- Import regular files into SHA-256 content-addressed storage.
+- Refuse symlink sources and avoid overwriting existing evidence objects.
+- List evidence in a case and verify stored content against its recorded digest.
+- Record case and evidence-import actions in a hash-linked audit log.
+- Verify the audit event chain.
 
 ## Requirements
 
-Go 1.24 or newer to build from source.
+Go 1.23 or newer to build from source.
 
-## Build
+## Build and test
 
     git clone https://github.com/01xRezasec/scarynet-evidence-manager.git
     cd scarynet-evidence-manager
@@ -38,22 +28,31 @@ Go 1.24 or newer to build from source.
     go test ./...
     go build -o sem .
 
-## Initial commands
+## Usage
 
-    ./sem init
-    ./sem version
+    sem init
+    sem case create --title "Engagement Alpha" --notes "Authorized assessment"
+    sem case list
+    sem evidence add --case CASE_ID ./path/to/evidence.bin
+    sem evidence list --case CASE_ID
+    sem evidence verify EVIDENCE_ID
+    sem audit
 
-On Windows, run sem.exe instead. The workspace defaults to the operating system user configuration directory. Set SCARYNET_HOME to use a specific location.
+On Windows, run sem.exe. The workspace defaults to the operating system user configuration directory. Set SCARYNET_HOME to use a specific location.
 
-## Documentation
+## Storage layout
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Threat model](docs/THREAT_MODEL.md)
-- [Security policy](docs/SECURITY.md)
+- sem.db: case and evidence metadata plus audit events.
+- evidence/sha256/: immutable-by-convention content-addressed evidence objects.
+- staging/: temporary files used during import.
 
-## Security limitations
+## Security model and limitations
 
-SEM is not tamper-proof. SHA-256 detects content changes only when compared with a trusted digest. A local administrator or attacker controlling the host can alter the database, files, and local audit history. Preserve independent backups and exported checkpoints for stronger assurance.
+SEM is not tamper-proof. SHA-256 detects content changes only when compared with a trusted recorded digest. A local administrator or attacker controlling the host can alter the database, files, and local audit history. Preserve independent backups and exported checkpoints for stronger assurance.
+
+Imports are staged and synced before a no-overwrite hard-link operation places the object in content-addressed storage. A failed metadata transaction attempts to remove a newly created object. Crash recovery and external audit checkpoints remain planned work.
+
+See [Architecture](docs/ARCHITECTURE.md), [Threat Model](docs/THREAT_MODEL.md), and [Security Policy](docs/SECURITY.md).
 
 ## License
 
