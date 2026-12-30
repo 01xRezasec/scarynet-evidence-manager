@@ -21,7 +21,7 @@ The workspace is selected by SCARYNET_HOME, or defaults to the operating system 
 - evidence/sha256/: content-addressed evidence objects.
 - staging/: temporary files used during safe imports.
 
-Workspace directories are created with owner-only permissions where supported.
+New workspace directories are requested with owner-only permissions (0700). The database file is created with owner read/write permissions (0600) and existing POSIX database files are restricted to 0600 during initialization/open. On Windows, Go's portable file mode API does not provide secure ACL management; database access is governed by the parent directory's inherited Windows ACL. Users must keep the workspace under a user-private location and verify its ACL when using a custom path. Existing workspace directory ACLs/permissions are not silently rewritten.
 
 ## Integrity model
 
@@ -38,6 +38,6 @@ Every schema change is versioned in schema_migrations and applied in a transacti
 3. **Version 3 — append-only audit:** installs SQLite triggers that reject ordinary UPDATE and DELETE operations on audit events.
 4. **Version 4 — shared evidence objects:** rebuilds the evidence table without the stored_path uniqueness constraint, copies every existing row, and recreates its lookup indexes. This allows separate evidence records to reference one content-addressed object.
 
-Initialization pins SQLite to one connection because foreign-key enforcement is connection-local, enables and verifies foreign keys before migration work, rejects databases from a newer schema version, and checks referential integrity after migration. The baseline and each migration are transactional. A failed migration must leave the previous schema and its rows intact. Existing case, evidence, and audit data must not be silently discarded.
+Initialization pins SQLite to one connection because foreign-key enforcement is connection-local, enables and verifies foreign keys before migration work, rejects database symlinks and special files, applies restrictive POSIX database-file permissions, rejects databases from a newer schema version, and checks referential integrity after migration. Windows ACLs are inherited from the workspace parent and are not rewritten by SEM. The baseline and each migration are transactional. A failed migration must leave the previous schema and its rows intact. Existing case, evidence, and audit data must not be silently discarded.
 
 The migration tests construct the original version-1 schema, preserve representative legacy rows through all migrations, verify indexes and audit triggers, confirm foreign-key enforcement, check idempotent initialization, reject future schema versions, and exercise rollback when legacy data violates a foreign key.

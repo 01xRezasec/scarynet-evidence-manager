@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	_ "modernc.org/sqlite"
@@ -71,7 +72,11 @@ func Initialize(home string) error {
 		}
 	}
 
-	db, err := sql.Open("sqlite", filepath.Join(abs, "sem.db"))
+	dbPath := filepath.Join(abs, "sem.db")
+	if err := prepareDatabaseFile(dbPath); err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
@@ -432,8 +437,50 @@ func verifyFinalSchema(db *sql.DB) error {
 	return nil
 }
 
+// prepareDatabaseFile ensures the database path is a regular file and applies
+// owner-only POSIX permissions. Windows permissions are governed by inherited
+// ACLs; changing them safely requires Windows-specific ACL management.
+func prepareDatabaseFile(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("inspect database file: %w", err)
+	}
+	if err == nil && (info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular()) {
+		return fmt.Errorf("database path %q must be a regular file, not a symlink or special file", path)
+	}
+
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return fmt.Errorf("create or open database file: %w", err)
+	}
+	defer file.Close()
+
+	openedInfo, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("inspect opened database file: %w", err)
+	}
+	pathInfo, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("recheck database path: %w", err)
+	}
+	if pathInfo.Mode()&os.ModeSymlink != 0 || !pathInfo.Mode().IsRegular() || !os.SameFile(openedInfo, pathInfo) {
+		return fmt.Errorf("database path changed while opening; refusing unsafe file")
+	}
+
+	if runtime.GOOS != "windows" {
+		if err := file.Chmod(0o600); err != nil {
+			return fmt.Errorf("restrict database file permissions to owner read/write: %w", err)
+		}
+	}
+	return nil
+}
+
 func Open(home string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", filepath.Join(home, "sem.db"))
+	dbPath := filepath.Join(home, "sem.db")
+	if err := prepareDatabaseFile(dbPath); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}

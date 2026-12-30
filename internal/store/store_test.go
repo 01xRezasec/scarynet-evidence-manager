@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -325,5 +326,73 @@ func TestFailedVersionFourMigrationRollsBackWithoutDroppingLegacyEvidence(t *tes
 	}
 	if !hasUnique {
 		t.Fatal("failed migration unexpectedly replaced the legacy evidence table")
+	}
+}
+
+func TestInitializeRestrictsDatabaseFilePermissions(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "workspace")
+	if err := Initialize(home); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(home, "sem.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("database permissions=%#o, want 0600", info.Mode().Perm())
+	}
+}
+
+func TestInitializeRestrictsExistingDatabaseFilePermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows uses inherited ACLs rather than POSIX mode bits")
+	}
+	home := filepath.Join(t.TempDir(), "workspace")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(home, "sem.db")
+	if err := os.WriteFile(dbPath, []byte(""), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dbPath, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := Initialize(home); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("existing database permissions=%#o, want 0600", info.Mode().Perm())
+	}
+}
+
+func TestInitializeRejectsSymlinkDatabasePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation may require elevated Windows privileges")
+	}
+	home := filepath.Join(t.TempDir(), "workspace")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "target.db")
+	if err := os.WriteFile(target, []byte("do not modify"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(home, "sem.db")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Initialize(home); err == nil {
+		t.Fatal("Initialize accepted a symlink database path")
+	}
+	content, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != "do not modify" {
+		t.Fatal("symlink target was modified")
 	}
 }
