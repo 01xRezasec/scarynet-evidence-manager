@@ -524,3 +524,29 @@ func TestOpenRejectsFutureSchemaVersion(t *testing.T) {
 		t.Fatal("Open accepted a database from a newer schema version")
 	}
 }
+
+
+func TestOpenRejectsMissingAuditImmutabilityTrigger(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "missing-trigger-workspace")
+	if err := Initialize(home); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(home, "sem.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DROP TRIGGER audit_events_no_update"); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := Open(home)
+	if err == nil {
+		if opened != nil {
+			opened.Close()
+		}
+		t.Fatal("Open accepted a workspace missing an audit immutability trigger")
+	}
+}

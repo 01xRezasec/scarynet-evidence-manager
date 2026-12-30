@@ -432,6 +432,15 @@ func verifyFinalSchema(db *sql.DB) error {
 	if hasUniquePath {
 		return fmt.Errorf("database schema validation failed: evidence.stored_path is still unique")
 	}
+	for _, trigger := range []string{"audit_events_no_update", "audit_events_no_delete"} {
+		var count int
+		if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name=?", trigger).Scan(&count); err != nil {
+			return fmt.Errorf("inspect required audit trigger %q: %w", trigger, err)
+		}
+		if count != 1 {
+			return fmt.Errorf("database schema validation failed: required audit trigger %q is missing", trigger)
+		}
+	}
 	version, err := currentSchemaVersion(db)
 	if err != nil {
 		return err
