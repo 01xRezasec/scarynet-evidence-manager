@@ -31,4 +31,13 @@ Audit events are designed as an append-only, hash-linked sequence. Hash chaining
 
 ## Schema evolution
 
-Every schema change must be versioned in schema_migrations. Migrations must be forward-only and covered by tests. Never silently discard evidence or case metadata during upgrades.
+Every schema change is versioned in schema_migrations and applied in a transaction. The current schema is version 4:
+
+1. **Version 1 — baseline:** cases, evidence (with unique stored paths), audit events, and lookup indexes.
+2. **Version 2 — audit payload:** adds the non-null payload column with an empty default, preserving existing audit rows.
+3. **Version 3 — append-only audit:** installs SQLite triggers that reject ordinary UPDATE and DELETE operations on audit events.
+4. **Version 4 — shared evidence objects:** rebuilds the evidence table without the stored_path uniqueness constraint, copies every existing row, and recreates its lookup indexes. This allows separate evidence records to reference one content-addressed object.
+
+Initialization pins SQLite to one connection because foreign-key enforcement is connection-local, enables and verifies foreign keys before migration work, rejects databases from a newer schema version, and checks referential integrity after migration. The baseline and each migration are transactional. A failed migration must leave the previous schema and its rows intact. Existing case, evidence, and audit data must not be silently discarded.
+
+The migration tests construct the original version-1 schema, preserve representative legacy rows through all migrations, verify indexes and audit triggers, confirm foreign-key enforcement, check idempotent initialization, reject future schema versions, and exercise rollback when legacy data violates a foreign key.

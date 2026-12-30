@@ -20,12 +20,17 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 - Interrupted writes and partial imports.
 - Unnoticed changes to stored evidence.
 - Accidental database corruption.
+- Partial or interrupted schema upgrades.
+- Migration of legacy databases containing invalid foreign-key references.
+- Opening a workspace created by a newer, unsupported SEM version.
 
 ## Planned mitigations
 
 - Content-addressed storage and SHA-256 verification.
 - No-overwrite file creation and restrictive workspace permissions.
-- SQLite transactions and versioned schema migrations.
+- SQLite transactions and versioned schema migrations (currently versions 1–4).
+- Connection-local SQLite foreign-key enforcement enabled and verified on a pinned connection.
+- Migration rollback on failure, post-migration foreign-key checks, and refusal to downgrade a database with a newer schema version.
 - Staging, file sync, and no-overwrite object placement for evidence imports.
 - SQLite triggers that reject ordinary UPDATE and DELETE operations against audit events; these are defense-in-depth and can be bypassed by an attacker who controls the database file or schema.
 - Append-only, hash-linked audit events.
