@@ -51,8 +51,18 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: go test -race -cover -timeout 90s ./...
-      - name: Build
+      - name: Build native binary
         shell: bash
         run: |
           mkdir -p dist
           go build -trimpath -ldflags="-s -w" -o dist/sem .
+
+      - name: Cross-compile release targets
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/cross
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/cross/sem_windows_amd64.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/cross/sem_linux_amd64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/cross/sem_linux_arm64 .
