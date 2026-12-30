@@ -19,6 +19,7 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 - Path traversal through user-controlled names.
 - Interrupted writes and partial imports.
 - Unnoticed changes to stored evidence.
+- Unsafe export destinations or exporting corrupted evidence.
 - Symlink substitution of a stored evidence object.
 - Database path substitution intended to make verification inspect files outside the content-addressed object store.
 - Audit sequence alteration or gaps.
@@ -29,7 +30,7 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 
 ## Implemented mitigations
 
-- Content-addressed storage and SHA-256 verification.
+- Content-addressed storage and SHA-256 verification; export revalidates the object and copied bytes, refuses destination overwrite, and appends an audit event.
 - Private POSIX workspace, evidence, object-store, and staging directories; reject symlink/non-directory workspace paths and unsafe existing directory permissions.
 - Database file mode 0600 on POSIX; Windows access remains dependent on inherited ACLs and must be reviewed by the operator.
 - No-overwrite file creation and restrictive workspace permissions.
