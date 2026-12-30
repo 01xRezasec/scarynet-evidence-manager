@@ -358,3 +358,13 @@ Feature proposals and focused bug reports are welcome through GitHub Issues.
 ## License
 
 SEM is released under the [MIT License](LICENSE).
+
+## Contributing and community
+
+- [Contribution guidelines](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Bug report template](.github/ISSUE_TEMPLATE/bug_report.yml)
+- [Feature request template](.github/ISSUE_TEMPLATE/feature_request.yml)
+- [Pull request template](.github/PULL_REQUEST_TEMPLATE.md)
+
+Please use synthetic or non-sensitive data in public issues and pull requests. Never upload real evidence, customer information, credentials, or investigation artifacts.
