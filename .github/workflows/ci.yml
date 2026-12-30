@@ -17,6 +17,7 @@ jobs:
   test:
     name: Test and build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -30,7 +31,7 @@ jobs:
       - name: Download dependencies
         run: go mod tidy
       - name: Run tests
-        run: go test -race -cover ./...
+        run: go test -race -cover -timeout 90s -v ./...
       - name: Build
         run: |
           mkdir -p dist
