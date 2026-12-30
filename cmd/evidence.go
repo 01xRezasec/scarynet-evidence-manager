@@ -82,6 +82,25 @@ func init() {
 		},
 	}
 	evidenceCmd.AddCommand(addCmd, listCmd, verifyCmd)
+	exportCmd := &cobra.Command{
+		Use: "export EVIDENCE_ID DESTINATION",
+		Short: "Verify and export an evidence object without overwriting files",
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			m, err := openManager()
+			if err != nil {
+				return err
+			}
+			defer m.Close()
+			destination, err := m.ExportEvidence(args[0], args[1])
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Evidence exported and verified\nID: %s\nDestination: %s\n", args[0], destination)
+			return err
+		},
+	}
+	evidenceCmd.AddCommand(exportCmd)
 	rootCmd.AddCommand(evidenceCmd)
 
 	auditCmd := &cobra.Command{

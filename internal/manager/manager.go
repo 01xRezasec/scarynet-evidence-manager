@@ -527,6 +527,82 @@ func (m *Manager) ListAudit() ([]AuditEvent, error) {
 	return events, nil
 }
 
+// ExportEvidence verifies the stored object, writes a new copy without overwriting
+// an existing destination, verifies the copied bytes, and records the export.
+func (m *Manager) ExportEvidence(evidenceID, destinationPath string) (string, error) {
+	e, ok, err := m.VerifyEvidence(evidenceID)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", errors.New("evidence integrity verification failed; export refused")
+	}
+	destination, err := filepath.Abs(destinationPath)
+	if err != nil {
+		return "", fmt.Errorf("resolve export destination: %w", err)
+	}
+	sourceInfo, err := os.Lstat(e.StoredPath)
+	if err != nil {
+		return "", fmt.Errorf("inspect evidence object: %w", err)
+	}
+	if sourceInfo.Mode()&os.ModeSymlink != 0 || !sourceInfo.Mode().IsRegular() {
+		return "", errors.New("evidence object is not a regular file")
+	}
+	src, err := os.Open(e.StoredPath)
+	if err != nil {
+		return "", fmt.Errorf("open evidence object: %w", err)
+	}
+	defer src.Close()
+	openedInfo, err := src.Stat()
+	if err != nil {
+		return "", fmt.Errorf("inspect opened evidence object: %w", err)
+	}
+	if !openedInfo.Mode().IsRegular() || !os.SameFile(sourceInfo, openedInfo) {
+		return "", errors.New("evidence object changed during export inspection")
+	}
+	out, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", fmt.Errorf("create export destination without overwrite: %w", err)
+	}
+	created := true
+	defer func() {
+		if created {
+			_ = os.Remove(destination)
+		}
+	}()
+	h := sha256.New()
+	n, copyErr := io.Copy(io.MultiWriter(out, h), src)
+	if copyErr != nil {
+		_ = out.Close()
+		return "", fmt.Errorf("copy evidence to export destination: %w", copyErr)
+	}
+	if n != e.SizeBytes || hex.EncodeToString(h.Sum(nil)) != e.SHA256 {
+		_ = out.Close()
+		return "", errors.New("evidence changed during export; exported copy rejected")
+	}
+	if err := out.Sync(); err != nil {
+		_ = out.Close()
+		return "", fmt.Errorf("sync exported evidence: %w", err)
+	}
+	if err := out.Close(); err != nil {
+		return "", fmt.Errorf("close exported evidence: %w", err)
+	}
+	tx, err := m.DB.Begin()
+	if err != nil {
+		return "", fmt.Errorf("begin evidence export audit transaction: %w", err)
+	}
+	defer tx.Rollback()
+	payload, _ := json.Marshal(map[string]any{"sha256": e.SHA256, "size_bytes": e.SizeBytes})
+	if err := appendAudit(tx, "evidence.exported", e.ID, string(payload)); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", fmt.Errorf("commit evidence export audit event: %w", err)
+	}
+	created = false
+	return destination, nil
+}
+
 func (m *Manager) VerifyAudit() (int, error) {
 	rows, err := m.DB.Query("SELECT sequence,event_id,event_type,subject_id,actor,occurred_at,payload,previous_hash,event_hash FROM audit_events ORDER BY sequence")
 	if err != nil {

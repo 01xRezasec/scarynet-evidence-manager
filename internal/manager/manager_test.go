@@ -605,3 +605,52 @@ func TestListAuditReturnsEventsInSequenceOrder(t *testing.T) {
 		t.Fatalf("custody event missing subject or payload: %#v", events[2])
 	}
 }
+
+func TestExportEvidenceVerifiesCopyAndRefusesOverwrite(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Evidence export", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "source.bin")
+	content := []byte("verified evidence export")
+	if err := os.WriteFile(source, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "exported.bin")
+	gotPath, err := m.ExportEvidence(e.ID, destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != destination {
+		t.Fatalf("export path=%q, want %q", gotPath, destination)
+	}
+	got, err := os.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(content) {
+		t.Fatalf("exported content=%q, want %q", got, content)
+	}
+	if _, err := m.ExportEvidence(e.ID, destination); err == nil {
+		t.Fatal("export unexpectedly overwrote an existing destination")
+	}
+	got, err = os.ReadFile(destination)
+	if err != nil || string(got) != string(content) {
+		t.Fatalf("existing destination changed after rejected overwrite: %q err=%v", got, err)
+	}
+	events, err := m.ListAudit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 || events[2].EventType != "evidence.exported" || events[2].SubjectID != e.ID {
+		t.Fatalf("export event missing from audit log: %#v", events)
+	}
+	if n, err := m.VerifyAudit(); err != nil || n != 3 {
+		t.Fatalf("audit verification count=%d err=%v", n, err)
+	}
+}
