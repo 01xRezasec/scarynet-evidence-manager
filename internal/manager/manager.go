@@ -265,6 +265,44 @@ func (m *Manager) ImportEvidence(caseID, sourcePath string) (Evidence, error) {
 	return e, nil
 }
 
+
+func (m *Manager) RecordCustody(evidenceID, action, note string) error {
+	action = strings.TrimSpace(action)
+	note = strings.TrimSpace(note)
+	if action == "" {
+		return errors.New("custody action must not be empty")
+	}
+	if len(action) > 64 {
+		return errors.New("custody action must be 64 characters or fewer")
+	}
+	if len(note) > 4096 {
+		return errors.New("custody note must be 4096 characters or fewer")
+	}
+	var exists int
+	if err := m.DB.QueryRow("SELECT 1 FROM evidence WHERE id=?", evidenceID).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("evidence record not found")
+		}
+		return fmt.Errorf("check evidence record: %w", err)
+	}
+	payload, err := json.Marshal(map[string]string{"action": action, "note": note})
+	if err != nil {
+		return fmt.Errorf("serialize custody event: %w", err)
+	}
+	tx, err := m.DB.Begin()
+	if err != nil {
+		return fmt.Errorf("begin custody transaction: %w", err)
+	}
+	defer tx.Rollback()
+	if err := appendAudit(tx, "custody.recorded", evidenceID, string(payload)); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit custody event: %w", err)
+	}
+	return nil
+}
+
 func fileDigest(path string) (string, int64, error) {
 	f, err := os.Open(path)
 	if err != nil { return "", 0, err }
