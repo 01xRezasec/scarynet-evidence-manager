@@ -549,7 +549,6 @@ func TestOpenRejectsMissingAuditImmutabilityTrigger(t *testing.T) {
 	}
 }
 
-
 func TestInitializeRejectsSymlinkAncestorDirectory(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlink creation may require elevated Windows privileges")
