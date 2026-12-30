@@ -20,6 +20,7 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 - Interrupted writes and partial imports.
 - Unnoticed changes to stored evidence.
 - Symlink substitution of a stored evidence object.
+- Database path substitution intended to make verification inspect files outside the content-addressed object store.
 - Audit sequence alteration or gaps.
 - Accidental database corruption.
 - Partial or interrupted schema upgrades.
@@ -39,7 +40,8 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 - SQLite triggers that reject ordinary UPDATE and DELETE operations against audit events; these are defense-in-depth and can be bypassed by an attacker who controls the database file or schema.
 - Append-only, hash-linked audit events.
 - Explicit verification commands and backup/restore documentation.
-- Stored-object verification rejects symlinks and special files; audit verification checks contiguous sequence numbers as well as hash links.
+- Stored-object verification validates SHA-256 identifiers and enforces the canonical digest-derived object path before opening files; it rejects symlinks and special files. Storage reconciliation retains path-mismatched database records as references to avoid misleading orphan/missing classifications.
+- Audit verification checks contiguous sequence numbers as well as hash links.
 
 ## Out of scope
 
