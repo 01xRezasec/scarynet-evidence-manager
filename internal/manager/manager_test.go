@@ -39,7 +39,7 @@ func TestImportAndVerifyEvidence(t *testing.T) {
 	e,err:=m.ImportEvidence(c.ID,source)
 	if err!=nil {t.Fatal(err)}
 	if e.SHA256=="" || e.SizeBytes!=15 {t.Fatalf("unexpected evidence: %#v",e)}
-	verified,ok,err:=m.VerifyEvidence(e.ID)
+	_,ok,err:=m.VerifyEvidence(e.ID)
 	if err!=nil || !ok {t.Fatalf("verify failed: ok=%v err=%v",ok,err)}
 	if err:=os.WriteFile(e.StoredPath,[]byte("tampered"),0o600);err!=nil {t.Fatal(err)}
 	_,ok,err=m.VerifyEvidence(e.ID)
