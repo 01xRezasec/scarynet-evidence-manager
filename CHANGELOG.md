@@ -2,7 +2,9 @@
 
 All notable changes to ScaryNet Evidence Manager (SEM) are documented here.
 
-## [1.0.0] - Unreleased
+This project follows a release-oriented versioning approach. Changes are grouped by published version.
+
+## [1.0.0] - 2026-12-30
 
 ### Added
 - Local-first CLI workspace initialized with `sem init`, using SQLite metadata and private evidence directories.
