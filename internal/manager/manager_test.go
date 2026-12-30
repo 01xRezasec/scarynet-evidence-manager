@@ -302,3 +302,55 @@ func TestImportCreatesPrivateEvidenceObject(t *testing.T) {
 		t.Fatalf("staging directory contains leftovers after successful import: %#v", entries)
 	}
 }
+
+
+func TestVerifyEvidenceRejectsSymlinkedStoredObject(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Symlinked stored object", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "evidence.bin")
+	if err := os.WriteFile(source, []byte("actual evidence"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	target := filepath.Join(t.TempDir(), "outside.bin")
+	if err := os.WriteFile(target, []byte("outside target"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "stored-link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, err := m.DB.Exec("UPDATE evidence SET stored_path=? WHERE id=?", link, e.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := m.VerifyEvidence(e.ID); err == nil {
+		t.Fatal("VerifyEvidence followed a symlinked stored object")
+	}
+	content, err := os.ReadFile(target)
+	if err != nil || string(content) != "outside target" {
+		t.Fatalf("symlink target was unexpectedly changed: %q err=%v", content, err)
+	}
+}
+
+func TestVerifyAuditDetectsSequenceTampering(t *testing.T) {
+	m := newTestManager(t)
+	if _, err := m.CreateCase("Audit sequence tamper", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec("DROP TRIGGER audit_events_no_update"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec("UPDATE audit_events SET sequence=7 WHERE sequence=1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.VerifyAudit(); err == nil {
+		t.Fatal("VerifyAudit accepted a modified audit sequence")
+	}
+}
