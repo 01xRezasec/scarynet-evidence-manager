@@ -209,3 +209,38 @@ func TestCheckStorageReportsSymlinkWithoutFollowingIt(t *testing.T) {
 		t.Fatalf("symlink target was unexpectedly changed: %q err=%v", got, err)
 	}
 }
+
+
+func TestImportDuplicateContentAcrossCases(t *testing.T) {
+ m:=newTestManager(t)
+ c1,err:=m.CreateCase("First case",""); if err!=nil {t.Fatal(err)}
+ c2,err:=m.CreateCase("Second case",""); if err!=nil {t.Fatal(err)}
+ content:=[]byte("shared evidence across cases")
+ p1:=filepath.Join(t.TempDir(),"first.bin"); p2:=filepath.Join(t.TempDir(),"second.bin")
+ if err:=os.WriteFile(p1,content,0o600); err!=nil {t.Fatal(err)}
+ if err:=os.WriteFile(p2,content,0o600); err!=nil {t.Fatal(err)}
+ a,err:=m.ImportEvidence(c1.ID,p1); if err!=nil {t.Fatal(err)}
+ b,err:=m.ImportEvidence(c2.ID,p2); if err!=nil {t.Fatal(err)}
+ if a.ID==b.ID || a.CaseID==b.CaseID || a.StoredPath!=b.StoredPath {t.Fatalf("expected separate records sharing object: a=%#v b=%#v",a,b)}
+ report,err:=m.CheckStorage(); if err!=nil {t.Fatal(err)}
+ if report.ReferencedObjects!=1 || report.VerifiedObjects!=1 || len(report.OrphanedObjects)!=0 || len(report.MissingObjects)!=0 {t.Fatalf("incorrect shared object reconciliation: %#v",report)}
+ for _,e:=range []Evidence{a,b} {_,ok,err:=m.VerifyEvidence(e.ID); if err!=nil || !ok {t.Fatalf("verify %s: ok=%v err=%v",e.ID,ok,err)}}
+ if n,err:=m.VerifyAudit(); err!=nil || n!=4 {t.Fatalf("audit count=%d err=%v, want 4",n,err)}
+}
+
+func TestImportDatabaseFailureLeavesDetectableOrphanWithoutAuditEvent(t *testing.T) {
+ m:=newTestManager(t)
+ c,err:=m.CreateCase("Failed transaction",""); if err!=nil {t.Fatal(err)}
+ source:=filepath.Join(t.TempDir(),"evidence.bin")
+ if err:=os.WriteFile(source,[]byte("object survives failed metadata transaction"),0o600); err!=nil {t.Fatal(err)}
+ if _,err:=m.DB.Exec("CREATE TRIGGER reject_evidence_insert BEFORE INSERT ON evidence BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END"); err!=nil {t.Fatal(err)}
+ if _,err:=m.ImportEvidence(c.ID,source); err==nil {t.Fatal("expected evidence database insert to fail")}
+ n,err:=m.VerifyAudit(); if err!=nil {t.Fatal(err)}
+ if n!=1 {t.Fatalf("failed import added audit event: count=%d, want 1",n)}
+ report,err:=m.CheckStorage(); if err!=nil {t.Fatal(err)}
+ if report.ReferencedObjects!=0 || len(report.OrphanedObjects)!=1 {t.Fatalf("orphan not detected: %#v",report)}
+ orphan:=filepath.Join(m.Home,"evidence","sha256",report.OrphanedObjects[0])
+ if _,err:=os.Stat(orphan); err!=nil {t.Fatalf("orphan unexpectedly removed: %v",err)}
+ entries,err:=os.ReadDir(filepath.Join(m.Home,"staging")); if err!=nil {t.Fatal(err)}
+ if len(entries)!=0 {t.Fatalf("staging temp file not cleaned: %#v",entries)}
+}
