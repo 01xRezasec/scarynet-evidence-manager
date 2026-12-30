@@ -1,11 +1,11 @@
 package manager
 
 import (
-	"os"
-	"runtime"
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/01xRezasec/scarynet-evidence-manager/internal/store"
@@ -13,62 +13,109 @@ import (
 
 func newTestManager(t *testing.T) *Manager {
 	t.Helper()
-	home:=filepath.Join(t.TempDir(),"workspace")
-	if err:=store.Initialize(home);err!=nil {t.Fatal(err)}
-	m,err:=Open(home);if err!=nil {t.Fatal(err)}
-	t.Cleanup(func(){_ = m.Close()})
+	home := filepath.Join(t.TempDir(), "workspace")
+	if err := store.Initialize(home); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
 	return m
 }
 
 func TestCreateCaseAndAuditChain(t *testing.T) {
-	m:=newTestManager(t)
-	c,err:=m.CreateCase("Engagement Alpha","authorized test")
-	if err!=nil {t.Fatal(err)}
-	if c.ID=="" || c.Status!="open" {t.Fatalf("unexpected case: %#v",c)}
-	cases,err:=m.ListCases()
-	if err!=nil {t.Fatal(err)}
-	if len(cases)!=1 || cases[0].ID!=c.ID {t.Fatalf("unexpected cases: %#v",cases)}
-	n,err:=m.VerifyAudit()
-	if err!=nil {t.Fatal(err)}
-	if n!=1 {t.Fatalf("audit events=%d, want 1",n)}
+	m := newTestManager(t)
+	c, err := m.CreateCase("Engagement Alpha", "authorized test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ID == "" || c.Status != "open" {
+		t.Fatalf("unexpected case: %#v", c)
+	}
+	cases, err := m.ListCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) != 1 || cases[0].ID != c.ID {
+		t.Fatalf("unexpected cases: %#v", cases)
+	}
+	n, err := m.VerifyAudit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("audit events=%d, want 1", n)
+	}
 }
 
 func TestImportAndVerifyEvidence(t *testing.T) {
-	m:=newTestManager(t)
-	c,err:=m.CreateCase("Evidence test","")
-	if err!=nil {t.Fatal(err)}
-	source:=filepath.Join(t.TempDir(),"sample.txt")
-	if err:=os.WriteFile(source,[]byte("evidence sample"),0o600);err!=nil {t.Fatal(err)}
-	e,err:=m.ImportEvidence(c.ID,source)
-	if err!=nil {t.Fatal(err)}
-	if e.SHA256=="" || e.SizeBytes!=15 {t.Fatalf("unexpected evidence: %#v",e)}
-	_,ok,err:=m.VerifyEvidence(e.ID)
-	if err!=nil || !ok {t.Fatalf("verify failed: ok=%v err=%v",ok,err)}
-	if err:=os.WriteFile(e.StoredPath,[]byte("tampered"),0o600);err!=nil {t.Fatal(err)}
-	_,ok,err=m.VerifyEvidence(e.ID)
-	if err!=nil {t.Fatal(err)}
-	if ok {t.Fatal("tampered evidence unexpectedly passed verification")}
-	if _,err:=m.VerifyAudit();err!=nil {t.Fatal(err)}
+	m := newTestManager(t)
+	c, err := m.CreateCase("Evidence test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "sample.txt")
+	if err := os.WriteFile(source, []byte("evidence sample"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.SHA256 == "" || e.SizeBytes != 15 {
+		t.Fatalf("unexpected evidence: %#v", e)
+	}
+	_, ok, err := m.VerifyEvidence(e.ID)
+	if err != nil || !ok {
+		t.Fatalf("verify failed: ok=%v err=%v", ok, err)
+	}
+	if err := os.WriteFile(e.StoredPath, []byte("tampered"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, ok, err = m.VerifyEvidence(e.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Fatal("tampered evidence unexpectedly passed verification")
+	}
+	if _, err := m.VerifyAudit(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestImportRejectsSymlink(t *testing.T) {
-	m:=newTestManager(t)
-	c,err:=m.CreateCase("Symlink test","")
-	if err!=nil {t.Fatal(err)}
-	target:=filepath.Join(t.TempDir(),"target")
-	if err:=os.WriteFile(target,[]byte("secret"),0o600);err!=nil {t.Fatal(err)}
-	link:=filepath.Join(t.TempDir(),"link")
-	if err:=os.Symlink(target,link);err!=nil {t.Skipf("symlinks unavailable: %v",err)}
-	if _,err:=m.ImportEvidence(c.ID,link);err==nil {t.Fatal("expected symlink rejection")}
+	m := newTestManager(t)
+	c, err := m.CreateCase("Symlink test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "target")
+	if err := os.WriteFile(target, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, err := m.ImportEvidence(c.ID, link); err == nil {
+		t.Fatal("expected symlink rejection")
+	}
 }
 
 func TestImportRejectsClosedOrUnknownCase(t *testing.T) {
-	m:=newTestManager(t)
-	source:=filepath.Join(t.TempDir(),"file")
-	if err:=os.WriteFile(source,[]byte("x"),0o600);err!=nil {t.Fatal(err)}
-	if _,err:=m.ImportEvidence("missing",source);err==nil {t.Fatal("expected unknown case rejection")}
+	m := newTestManager(t)
+	source := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(source, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ImportEvidence("missing", source); err == nil {
+		t.Fatal("expected unknown case rejection")
+	}
 }
- 
+
 func TestRecordCustodyExtendsAuditChain(t *testing.T) {
 	m := newTestManager(t)
 	c, err := m.CreateCase("Custody test", "")
@@ -95,7 +142,6 @@ func TestRecordCustodyExtendsAuditChain(t *testing.T) {
 	}
 }
 
-
 func TestAuditEventsCannotBeUpdatedOrDeleted(t *testing.T) {
 	m := newTestManager(t)
 	if _, err := m.CreateCase("Immutable audit test", ""); err != nil {
@@ -114,64 +160,112 @@ func TestAuditEventsCannotBeUpdatedOrDeleted(t *testing.T) {
 	}
 }
 
-
 func TestCheckStorageFindsOrphanWithoutDeletingIt(t *testing.T) {
 	m := newTestManager(t)
 	c, err := m.CreateCase("Storage reconciliation", "")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	source := filepath.Join(t.TempDir(), "evidence.bin")
-	if err := os.WriteFile(source, []byte("retained evidence"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(source, []byte("retained evidence"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	e, err := m.ImportEvidence(c.ID, source)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	orphanData := []byte("orphaned but valid object")
 	orphanHash := sha256.Sum256(orphanData)
 	orphanName := hex.EncodeToString(orphanHash[:])
 	orphanPath := filepath.Join(m.Home, "evidence", "sha256", orphanName)
-	if err := os.WriteFile(orphanPath, orphanData, 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(orphanPath, orphanData, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	stagingPath := filepath.Join(m.Home, "staging", "interrupted.part")
-	if err := os.WriteFile(stagingPath, []byte("partial"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(stagingPath, []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	report, err := m.CheckStorage()
-	if err != nil { t.Fatal(err) }
-	if report.ReferencedObjects != 1 || report.VerifiedObjects != 1 { t.Fatalf("unexpected object counts: %#v", report) }
-	if len(report.OrphanedObjects) != 1 || report.OrphanedObjects[0] != orphanName { t.Fatalf("orphan not detected: %#v", report.OrphanedObjects) }
-	if len(report.StagingFiles) != 1 || report.StagingFiles[0] != "interrupted.part" { t.Fatalf("staging file not reported: %#v", report.StagingFiles) }
-	if _, err := os.Stat(orphanPath); err != nil { t.Fatalf("orphan was modified or removed: %v", err) }
-	if _, ok, err := m.VerifyEvidence(e.ID); err != nil || !ok { t.Fatalf("referenced evidence changed: ok=%v err=%v", ok, err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.ReferencedObjects != 1 || report.VerifiedObjects != 1 {
+		t.Fatalf("unexpected object counts: %#v", report)
+	}
+	if len(report.OrphanedObjects) != 1 || report.OrphanedObjects[0] != orphanName {
+		t.Fatalf("orphan not detected: %#v", report.OrphanedObjects)
+	}
+	if len(report.StagingFiles) != 1 || report.StagingFiles[0] != "interrupted.part" {
+		t.Fatalf("staging file not reported: %#v", report.StagingFiles)
+	}
+	if _, err := os.Stat(orphanPath); err != nil {
+		t.Fatalf("orphan was modified or removed: %v", err)
+	}
+	if _, ok, err := m.VerifyEvidence(e.ID); err != nil || !ok {
+		t.Fatalf("referenced evidence changed: ok=%v err=%v", ok, err)
+	}
 }
 
 func TestCheckStorageDetectsMissingAndCorruptObjects(t *testing.T) {
 	m := newTestManager(t)
 	c, err := m.CreateCase("Storage integrity", "")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	source := filepath.Join(t.TempDir(), "evidence.bin")
-	if err := os.WriteFile(source, []byte("known evidence"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(source, []byte("known evidence"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	e, err := m.ImportEvidence(c.ID, source)
-	if err != nil { t.Fatal(err) }
-	if err := os.Remove(e.StoredPath); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(e.StoredPath); err != nil {
+		t.Fatal(err)
+	}
 	report, err := m.CheckStorage()
-	if err != nil { t.Fatal(err) }
-	if len(report.MissingObjects) != 1 || report.MissingObjects[0] != e.SHA256 { t.Fatalf("missing object not detected: %#v", report) }
-	if err := os.WriteFile(e.StoredPath, []byte("tampered"), 0o600); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.MissingObjects) != 1 || report.MissingObjects[0] != e.SHA256 {
+		t.Fatalf("missing object not detected: %#v", report)
+	}
+	if err := os.WriteFile(e.StoredPath, []byte("tampered"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	report, err = m.CheckStorage()
-	if err != nil { t.Fatal(err) }
-	if len(report.CorruptObjects) != 1 { t.Fatalf("corrupt object not detected: %#v", report.CorruptObjects) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.CorruptObjects) != 1 {
+		t.Fatalf("corrupt object not detected: %#v", report.CorruptObjects)
+	}
 }
-
 
 func TestImportDuplicateContentReusesObject(t *testing.T) {
 	m := newTestManager(t)
 	c, err := m.CreateCase("Duplicate import", "")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	first := filepath.Join(t.TempDir(), "first.bin")
 	second := filepath.Join(t.TempDir(), "second.bin")
 	content := []byte("same evidence bytes")
-	if err := os.WriteFile(first, content, 0o600); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(second, content, 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(first, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	a, err := m.ImportEvidence(c.ID, first)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	b, err := m.ImportEvidence(c.ID, second)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if a.SHA256 != b.SHA256 || a.StoredPath != b.StoredPath {
 		t.Fatalf("duplicate content did not reuse the content-addressed object: a=%#v b=%#v", a, b)
 	}
@@ -196,12 +290,18 @@ func TestImportDuplicateContentReusesObject(t *testing.T) {
 func TestCheckStorageReportsSymlinkWithoutFollowingIt(t *testing.T) {
 	m := newTestManager(t)
 	target := filepath.Join(t.TempDir(), "target")
-	if err := os.WriteFile(target, []byte("outside object store"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(target, []byte("outside object store"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	linkName := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	linkPath := filepath.Join(m.Home, "evidence", "sha256", linkName)
-	if err := os.Symlink(target, linkPath); err != nil { t.Skipf("symlinks unavailable: %v", err) }
+	if err := os.Symlink(target, linkPath); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
 	report, err := m.CheckStorage()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(report.CorruptObjects) != 1 || report.CorruptObjects[0] != linkName+" (not a regular file)" {
 		t.Fatalf("symlink not safely reported: %#v", report.CorruptObjects)
 	}
@@ -211,41 +311,96 @@ func TestCheckStorageReportsSymlinkWithoutFollowingIt(t *testing.T) {
 	}
 }
 
-
 func TestImportDuplicateContentAcrossCases(t *testing.T) {
- m:=newTestManager(t)
- c1,err:=m.CreateCase("First case",""); if err!=nil {t.Fatal(err)}
- c2,err:=m.CreateCase("Second case",""); if err!=nil {t.Fatal(err)}
- content:=[]byte("shared evidence across cases")
- p1:=filepath.Join(t.TempDir(),"first.bin"); p2:=filepath.Join(t.TempDir(),"second.bin")
- if err:=os.WriteFile(p1,content,0o600); err!=nil {t.Fatal(err)}
- if err:=os.WriteFile(p2,content,0o600); err!=nil {t.Fatal(err)}
- a,err:=m.ImportEvidence(c1.ID,p1); if err!=nil {t.Fatal(err)}
- b,err:=m.ImportEvidence(c2.ID,p2); if err!=nil {t.Fatal(err)}
- if a.ID==b.ID || a.CaseID==b.CaseID || a.StoredPath!=b.StoredPath {t.Fatalf("expected separate records sharing object: a=%#v b=%#v",a,b)}
- report,err:=m.CheckStorage(); if err!=nil {t.Fatal(err)}
- if report.ReferencedObjects!=1 || report.VerifiedObjects!=1 || len(report.OrphanedObjects)!=0 || len(report.MissingObjects)!=0 {t.Fatalf("incorrect shared object reconciliation: %#v",report)}
- for _,e:=range []Evidence{a,b} {_,ok,err:=m.VerifyEvidence(e.ID); if err!=nil || !ok {t.Fatalf("verify %s: ok=%v err=%v",e.ID,ok,err)}}
- if n,err:=m.VerifyAudit(); err!=nil || n!=4 {t.Fatalf("audit count=%d err=%v, want 4",n,err)}
+	m := newTestManager(t)
+	c1, err := m.CreateCase("First case", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c2, err := m.CreateCase("Second case", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("shared evidence across cases")
+	p1 := filepath.Join(t.TempDir(), "first.bin")
+	p2 := filepath.Join(t.TempDir(), "second.bin")
+	if err := os.WriteFile(p1, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p2, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := m.ImportEvidence(c1.ID, p1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.ImportEvidence(c2.ID, p2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.ID == b.ID || a.CaseID == b.CaseID || a.StoredPath != b.StoredPath {
+		t.Fatalf("expected separate records sharing object: a=%#v b=%#v", a, b)
+	}
+	report, err := m.CheckStorage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.ReferencedObjects != 1 || report.VerifiedObjects != 1 || len(report.OrphanedObjects) != 0 || len(report.MissingObjects) != 0 {
+		t.Fatalf("incorrect shared object reconciliation: %#v", report)
+	}
+	for _, e := range []Evidence{a, b} {
+		_, ok, err := m.VerifyEvidence(e.ID)
+		if err != nil || !ok {
+			t.Fatalf("verify %s: ok=%v err=%v", e.ID, ok, err)
+		}
+	}
+	if n, err := m.VerifyAudit(); err != nil || n != 4 {
+		t.Fatalf("audit count=%d err=%v, want 4", n, err)
+	}
 }
 
 func TestImportDatabaseFailureLeavesDetectableOrphanWithoutAuditEvent(t *testing.T) {
- m:=newTestManager(t)
- c,err:=m.CreateCase("Failed transaction",""); if err!=nil {t.Fatal(err)}
- source:=filepath.Join(t.TempDir(),"evidence.bin")
- if err:=os.WriteFile(source,[]byte("object survives failed metadata transaction"),0o600); err!=nil {t.Fatal(err)}
- if _,err:=m.DB.Exec("CREATE TRIGGER reject_evidence_insert BEFORE INSERT ON evidence BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END"); err!=nil {t.Fatal(err)}
- if _,err:=m.ImportEvidence(c.ID,source); err==nil {t.Fatal("expected evidence database insert to fail")}
- n,err:=m.VerifyAudit(); if err!=nil {t.Fatal(err)}
- if n!=1 {t.Fatalf("failed import added audit event: count=%d, want 1",n)}
- report,err:=m.CheckStorage(); if err!=nil {t.Fatal(err)}
- if report.ReferencedObjects!=0 || len(report.OrphanedObjects)!=1 {t.Fatalf("orphan not detected: %#v",report)}
- orphan:=filepath.Join(m.Home,"evidence","sha256",report.OrphanedObjects[0])
- if _,err:=os.Stat(orphan); err!=nil {t.Fatalf("orphan unexpectedly removed: %v",err)}
- entries,err:=os.ReadDir(filepath.Join(m.Home,"staging")); if err!=nil {t.Fatal(err)}
- if len(entries)!=0 {t.Fatalf("staging temp file not cleaned: %#v",entries)}
+	m := newTestManager(t)
+	c, err := m.CreateCase("Failed transaction", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "evidence.bin")
+	if err := os.WriteFile(source, []byte("object survives failed metadata transaction"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec("CREATE TRIGGER reject_evidence_insert BEFORE INSERT ON evidence BEGIN SELECT RAISE(ABORT, 'simulated database failure'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ImportEvidence(c.ID, source); err == nil {
+		t.Fatal("expected evidence database insert to fail")
+	}
+	n, err := m.VerifyAudit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("failed import added audit event: count=%d, want 1", n)
+	}
+	report, err := m.CheckStorage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.ReferencedObjects != 0 || len(report.OrphanedObjects) != 1 {
+		t.Fatalf("orphan not detected: %#v", report)
+	}
+	orphan := filepath.Join(m.Home, "evidence", "sha256", report.OrphanedObjects[0])
+	if _, err := os.Stat(orphan); err != nil {
+		t.Fatalf("orphan unexpectedly removed: %v", err)
+	}
+	entries, err := os.ReadDir(filepath.Join(m.Home, "staging"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("staging temp file not cleaned: %#v", entries)
+	}
 }
-
 
 func TestVerifyAuditDetectsTamperingWhenDatabaseTriggersAreBypassed(t *testing.T) {
 	m := newTestManager(t)
@@ -302,7 +457,6 @@ func TestImportCreatesPrivateEvidenceObject(t *testing.T) {
 		t.Fatalf("staging directory contains leftovers after successful import: %#v", entries)
 	}
 }
-
 
 func TestVerifyEvidenceRejectsSymlinkedStoredObject(t *testing.T) {
 	m := newTestManager(t)

@@ -30,11 +30,14 @@ jobs:
         with:
           go-version: "1.26.x"
           cache: true
-      - name: Inspect Go formatting
+      - name: Verify Go formatting
         shell: bash
         run: |
-          gofmt -w .
-          git --no-pager diff --binary
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            printf 'Go files need gofmt:\\n%s\\n' "$unformatted"
+            exit 1
+          fi
       - name: Verify module metadata
         shell: bash
         run: go mod tidy -diff

@@ -442,7 +442,6 @@ func verifyFinalSchema(db *sql.DB) error {
 	return nil
 }
 
-
 // ensurePrivateDirectory creates a SEM-managed directory when absent and
 // rejects symlinks, non-directories, and group/world-accessible POSIX modes.
 // Existing directories are never chmod'ed implicitly: custom workspace

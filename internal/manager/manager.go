@@ -279,7 +279,6 @@ func (m *Manager) ImportEvidence(caseID, sourcePath string) (Evidence, error) {
 	return e, nil
 }
 
-
 func (m *Manager) RecordCustody(evidenceID, action, note string) error {
 	action = strings.TrimSpace(action)
 	note = strings.TrimSpace(note)
@@ -352,15 +351,17 @@ func fileDigest(path string) (string, int64, error) {
 
 func (m *Manager) ListEvidence(caseID string) ([]Evidence, error) {
 	rows, err := m.DB.Query("SELECT id,case_id,original_name,sha256,size_bytes,stored_path,imported_at FROM evidence WHERE case_id=? ORDER BY imported_at DESC", caseID)
-	if err != nil { return nil, fmt.Errorf("list evidence: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("list evidence: %w", err)
+	}
 	defer rows.Close()
 	var out []Evidence
 	for rows.Next() {
 		var e Evidence
-		if err := rows.Scan(&e.ID,&e.CaseID,&e.OriginalName,&e.SHA256,&e.SizeBytes,&e.StoredPath,&e.ImportedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.CaseID, &e.OriginalName, &e.SHA256, &e.SizeBytes, &e.StoredPath, &e.ImportedAt); err != nil {
 			return nil, fmt.Errorf("read evidence: %w", err)
 		}
-		out = append(out,e)
+		out = append(out, e)
 	}
 	return out, rows.Err()
 }
@@ -368,16 +369,19 @@ func (m *Manager) ListEvidence(caseID string) ([]Evidence, error) {
 func (m *Manager) VerifyEvidence(evidenceID string) (Evidence, bool, error) {
 	var e Evidence
 	err := m.DB.QueryRow("SELECT id,case_id,original_name,sha256,size_bytes,stored_path,imported_at FROM evidence WHERE id=?", evidenceID).
-		Scan(&e.ID,&e.CaseID,&e.OriginalName,&e.SHA256,&e.SizeBytes,&e.StoredPath,&e.ImportedAt)
+		Scan(&e.ID, &e.CaseID, &e.OriginalName, &e.SHA256, &e.SizeBytes, &e.StoredPath, &e.ImportedAt)
 	if err != nil {
-		if errors.Is(err,sql.ErrNoRows) { return e,false,errors.New("evidence record not found") }
-		return e,false,fmt.Errorf("read evidence record: %w",err)
+		if errors.Is(err, sql.ErrNoRows) {
+			return e, false, errors.New("evidence record not found")
+		}
+		return e, false, fmt.Errorf("read evidence record: %w", err)
 	}
-	digest,size,err:=fileDigest(e.StoredPath)
-	if err!=nil { return e,false,fmt.Errorf("verify stored evidence: %w",err) }
-	return e,digest==e.SHA256 && size==e.SizeBytes,nil
+	digest, size, err := fileDigest(e.StoredPath)
+	if err != nil {
+		return e, false, fmt.Errorf("verify stored evidence: %w", err)
+	}
+	return e, digest == e.SHA256 && size == e.SizeBytes, nil
 }
-
 
 type StorageReport struct {
 	ReferencedObjects int
@@ -482,30 +486,40 @@ func (m *Manager) CheckStorage() (StorageReport, error) {
 }
 
 func (m *Manager) VerifyAudit() (int, error) {
-	rows,err:=m.DB.Query("SELECT sequence,event_id,event_type,subject_id,actor,occurred_at,payload,previous_hash,event_hash FROM audit_events ORDER BY sequence")
-	if err!=nil { return 0,fmt.Errorf("read audit log: %w",err) }
+	rows, err := m.DB.Query("SELECT sequence,event_id,event_type,subject_id,actor,occurred_at,payload,previous_hash,event_hash FROM audit_events ORDER BY sequence")
+	if err != nil {
+		return 0, fmt.Errorf("read audit log: %w", err)
+	}
 	defer rows.Close()
 	expectedPrevious := genesisHash
 	expectedSequence := int64(1)
 	count := 0
 	for rows.Next() {
 		var e AuditEvent
-		if err:=rows.Scan(&e.Sequence,&e.EventID,&e.EventType,&e.SubjectID,&e.Actor,&e.OccurredAt,&e.Payload,&e.Previous,&e.Hash);err!=nil {
-			return count,fmt.Errorf("read audit event: %w",err)
+		if err := rows.Scan(&e.Sequence, &e.EventID, &e.EventType, &e.SubjectID, &e.Actor, &e.OccurredAt, &e.Payload, &e.Previous, &e.Hash); err != nil {
+			return count, fmt.Errorf("read audit event: %w", err)
 		}
 		if e.Sequence != expectedSequence {
 			return count, fmt.Errorf("audit chain broken at sequence %d: unexpected sequence number (want %d)", e.Sequence, expectedSequence)
 		}
-		if e.Previous!=expectedPrevious { return count,fmt.Errorf("audit chain broken at sequence %d: previous hash mismatch",e.Sequence) }
-		canonical,err:=json.Marshal(auditPayload{EventID:e.EventID,EventType:e.EventType,SubjectID:e.SubjectID,Actor:e.Actor,OccurredAt:e.OccurredAt,Payload:e.Payload,Previous:e.Previous})
-		if err!=nil { return count,fmt.Errorf("serialize audit event %d: %w",e.Sequence,err) }
-		sum:=sha256.Sum256(canonical)
-		actual:=hex.EncodeToString(sum[:])
-		if actual!=e.Hash { return count,fmt.Errorf("audit chain broken at sequence %d: event hash mismatch",e.Sequence) }
+		if e.Previous != expectedPrevious {
+			return count, fmt.Errorf("audit chain broken at sequence %d: previous hash mismatch", e.Sequence)
+		}
+		canonical, err := json.Marshal(auditPayload{EventID: e.EventID, EventType: e.EventType, SubjectID: e.SubjectID, Actor: e.Actor, OccurredAt: e.OccurredAt, Payload: e.Payload, Previous: e.Previous})
+		if err != nil {
+			return count, fmt.Errorf("serialize audit event %d: %w", e.Sequence, err)
+		}
+		sum := sha256.Sum256(canonical)
+		actual := hex.EncodeToString(sum[:])
+		if actual != e.Hash {
+			return count, fmt.Errorf("audit chain broken at sequence %d: event hash mismatch", e.Sequence)
+		}
 		expectedPrevious = e.Hash
 		expectedSequence++
 		count++
 	}
-	if err:=rows.Err();err!=nil { return count,err }
-	return count,nil
+	if err := rows.Err(); err != nil {
+		return count, err
+	}
+	return count, nil
 }
