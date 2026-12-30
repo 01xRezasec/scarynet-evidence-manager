@@ -18,7 +18,7 @@ ScaryNet Evidence Manager (SEM) is a local-first command-line tool for managing 
 
 ## Requirements
 
-Go 1.23 or newer to build from source.
+Go 1.26 or newer to build from source.
 
 ## Build and test
 
@@ -50,7 +50,7 @@ On Windows, run sem.exe. The workspace defaults to the operating system user con
 
 SEM is not tamper-proof. SHA-256 detects content changes only when compared with a trusted recorded digest. A local administrator or attacker controlling the host can alter the database, files, and local audit history. Preserve independent backups and exported checkpoints for stronger assurance.
 
-Imports are staged and synced before a no-overwrite hard-link operation places the object in content-addressed storage. A failed metadata transaction attempts to remove a newly created object. Crash recovery and external audit checkpoints remain planned work.
+Imports are staged and synced before a no-overwrite hard-link operation places the object in content-addressed storage. If a metadata transaction fails after an object has been placed, the object may remain unreferenced. This intentionally favors evidence preservation over eager cleanup; orphan reconciliation is planned work. Crash recovery and external audit checkpoints remain planned work.
 
 See [Architecture](docs/ARCHITECTURE.md), [Threat Model](docs/THREAT_MODEL.md), and [Security Policy](docs/SECURITY.md).
 
