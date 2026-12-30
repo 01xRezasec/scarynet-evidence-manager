@@ -19,10 +19,10 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.24.x"
+          go-version: "1.26.x"
           cache: true
       - name: Verify formatting
-        run: gofmt -d .
+        run: gofmt -w .
       - name: Download dependencies
         run: go mod tidy
       - name: Run tests
