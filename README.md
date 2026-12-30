@@ -81,7 +81,7 @@ SEM is not tamper-proof. SHA-256 detects content changes only when compared with
 
 Imports are staged and synced before a no-overwrite hard-link operation places the object in content-addressed storage. If a metadata transaction fails after an object has been placed, the object may remain unreferenced. This intentionally favors evidence preservation over eager cleanup; `sem storage check` performs read-only reconciliation and reports orphaned objects, corrupt objects, missing references, and staging files. It does not delete or repair anything. Crash recovery and external audit checkpoints remain planned work.
 
-See [Architecture](docs/ARCHITECTURE.md), [Threat Model](docs/THREAT_MODEL.md), [Security Policy](docs/SECURITY.md), and [Release packaging](docs/RELEASING.md).
+See [Changelog](CHANGELOG.md), [Architecture](docs/ARCHITECTURE.md), [Threat Model](docs/THREAT_MODEL.md), [Security Policy](docs/SECURITY.md), and [Release packaging](docs/RELEASING.md).
 
 ## License
 
