@@ -2,6 +2,7 @@ package manager
 
 import (
 	"os"
+	"runtime"
 	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
