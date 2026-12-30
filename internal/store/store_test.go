@@ -396,3 +396,29 @@ func TestInitializeRejectsSymlinkDatabasePath(t *testing.T) {
 		t.Fatal("symlink target was modified")
 	}
 }
+
+func TestOpenRestrictsExistingDatabaseFilePermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows uses inherited ACLs rather than POSIX mode bits")
+	}
+	home := filepath.Join(t.TempDir(), "workspace")
+	if err := Initialize(home); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(home, "sem.db")
+	if err := os.Chmod(dbPath, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	info, err := os.Stat(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("database permissions after Open()=%#o, want 0600", info.Mode().Perm())
+	}
+}
