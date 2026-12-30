@@ -2,6 +2,8 @@ package manager
 
 import (
 	"os"
+	"crypto/sha256"
+	"encoding/hex"
 	"path/filepath"
 	"testing"
 
@@ -109,4 +111,48 @@ func TestAuditEventsCannotBeUpdatedOrDeleted(t *testing.T) {
 	if count, err := m.VerifyAudit(); err != nil || count != 1 {
 		t.Fatalf("audit verification after rejected mutation: count=%d err=%v", count, err)
 	}
+}
+
+
+func TestCheckStorageFindsOrphanWithoutDeletingIt(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Storage reconciliation", "")
+	if err != nil { t.Fatal(err) }
+	source := filepath.Join(t.TempDir(), "evidence.bin")
+	if err := os.WriteFile(source, []byte("retained evidence"), 0o600); err != nil { t.Fatal(err) }
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil { t.Fatal(err) }
+	orphanData := []byte("orphaned but valid object")
+	orphanHash := sha256.Sum256(orphanData)
+	orphanName := hex.EncodeToString(orphanHash[:])
+	orphanPath := filepath.Join(m.Home, "evidence", "sha256", orphanName)
+	if err := os.WriteFile(orphanPath, orphanData, 0o600); err != nil { t.Fatal(err) }
+	stagingPath := filepath.Join(m.Home, "staging", "interrupted.part")
+	if err := os.WriteFile(stagingPath, []byte("partial"), 0o600); err != nil { t.Fatal(err) }
+
+	report, err := m.CheckStorage()
+	if err != nil { t.Fatal(err) }
+	if report.ReferencedObjects != 1 || report.VerifiedObjects != 1 { t.Fatalf("unexpected object counts: %#v", report) }
+	if len(report.OrphanedObjects) != 1 || report.OrphanedObjects[0] != orphanName { t.Fatalf("orphan not detected: %#v", report.OrphanedObjects) }
+	if len(report.StagingFiles) != 1 || report.StagingFiles[0] != "interrupted.part" { t.Fatalf("staging file not reported: %#v", report.StagingFiles) }
+	if _, err := os.Stat(orphanPath); err != nil { t.Fatalf("orphan was modified or removed: %v", err) }
+	if _, ok, err := m.VerifyEvidence(e.ID); err != nil || !ok { t.Fatalf("referenced evidence changed: ok=%v err=%v", ok, err) }
+}
+
+func TestCheckStorageDetectsMissingAndCorruptObjects(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Storage integrity", "")
+	if err != nil { t.Fatal(err) }
+	source := filepath.Join(t.TempDir(), "evidence.bin")
+	if err := os.WriteFile(source, []byte("known evidence"), 0o600); err != nil { t.Fatal(err) }
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil { t.Fatal(err) }
+	if err := os.Remove(e.StoredPath); err != nil { t.Fatal(err) }
+	report, err := m.CheckStorage()
+	if err != nil { t.Fatal(err) }
+	if len(report.MissingObjects) != 1 || report.MissingObjects[0] != e.SHA256 { t.Fatalf("missing object not detected: %#v", report) }
+	if err := os.WriteFile(e.StoredPath, []byte("tampered"), 0o600); err != nil { t.Fatal(err) }
+	report, err = m.CheckStorage()
+	if err != nil { t.Fatal(err) }
+	if len(report.CorruptObjects) != 1 { t.Fatalf("corrupt object not detected: %#v", report.CorruptObjects) }
 }

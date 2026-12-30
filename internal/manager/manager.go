@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -342,6 +343,102 @@ func (m *Manager) VerifyEvidence(evidenceID string) (Evidence, bool, error) {
 	digest,size,err:=fileDigest(e.StoredPath)
 	if err!=nil { return e,false,fmt.Errorf("verify stored evidence: %w",err) }
 	return e,digest==e.SHA256 && size==e.SizeBytes,nil
+}
+
+
+type StorageReport struct {
+	ReferencedObjects int
+	VerifiedObjects   int
+	OrphanedObjects   []string
+	CorruptObjects    []string
+	MissingObjects    []string
+	StagingFiles      []string
+}
+
+// CheckStorage performs a read-only reconciliation between the evidence
+// database and the content-addressed object store. It never deletes or
+// modifies files; operators must review any recovery action separately.
+func (m *Manager) CheckStorage() (StorageReport, error) {
+	report := StorageReport{}
+	objectDir := filepath.Join(m.Home, "evidence", "sha256")
+	stagingDir := filepath.Join(m.Home, "staging")
+
+	rows, err := m.DB.Query("SELECT sha256, stored_path FROM evidence")
+	if err != nil {
+		return report, fmt.Errorf("read evidence references: %w", err)
+	}
+	referenced := make(map[string]string)
+	for rows.Next() {
+		var digest, storedPath string
+		if err := rows.Scan(&digest, &storedPath); err != nil {
+			rows.Close()
+			return report, fmt.Errorf("read evidence reference: %w", err)
+		}
+		expected := filepath.Join(objectDir, digest)
+		if filepath.Clean(storedPath) != filepath.Clean(expected) {
+			report.CorruptObjects = append(report.CorruptObjects, digest+" (database path mismatch)")
+			continue
+		}
+		referenced[digest] = expected
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return report, fmt.Errorf("iterate evidence references: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return report, fmt.Errorf("close evidence references: %w", err)
+	}
+	report.ReferencedObjects = len(referenced)
+
+	entries, err := os.ReadDir(objectDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return report, fmt.Errorf("read evidence object directory: %w", err)
+	}
+	seen := make(map[string]bool)
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.Type()&os.ModeSymlink != 0 || !entry.Type().IsRegular() {
+			report.CorruptObjects = append(report.CorruptObjects, name+" (not a regular file)")
+			continue
+		}
+		if len(name) != 64 {
+			report.CorruptObjects = append(report.CorruptObjects, name+" (invalid object name)")
+			continue
+		}
+		if _, err := hex.DecodeString(name); err != nil || strings.ToLower(name) != name {
+			report.CorruptObjects = append(report.CorruptObjects, name+" (invalid SHA-256 name)")
+			continue
+		}
+		path := filepath.Join(objectDir, name)
+		digest, _, err := fileDigest(path)
+		if err != nil || digest != name {
+			report.CorruptObjects = append(report.CorruptObjects, name+" (content digest mismatch)")
+			continue
+		}
+		seen[name] = true
+		if _, ok := referenced[name]; ok {
+			report.VerifiedObjects++
+		} else {
+			report.OrphanedObjects = append(report.OrphanedObjects, name)
+		}
+	}
+	for digest := range referenced {
+		if !seen[digest] {
+			report.MissingObjects = append(report.MissingObjects, digest)
+		}
+	}
+	staging, err := os.ReadDir(stagingDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return report, fmt.Errorf("read staging directory: %w", err)
+	}
+	for _, entry := range staging {
+		report.StagingFiles = append(report.StagingFiles, entry.Name())
+	}
+	sort.Strings(report.OrphanedObjects)
+	sort.Strings(report.CorruptObjects)
+	sort.Strings(report.MissingObjects)
+	sort.Strings(report.StagingFiles)
+	return report, nil
 }
 
 func (m *Manager) VerifyAudit() (int, error) {
