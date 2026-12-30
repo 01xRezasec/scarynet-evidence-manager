@@ -56,6 +56,7 @@ sem evidence add --case CASE_ID ./path/to/evidence.bin
 sem evidence list --case CASE_ID
 sem evidence verify EVIDENCE_ID
 sem evidence export EVIDENCE_ID ./exported-evidence.bin
+sem audit list
 sem custody record --evidence EVIDENCE_ID --action transferred --note "Handed to analyst"
 sem audit
 sem storage check

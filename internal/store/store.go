@@ -455,9 +455,50 @@ func verifyFinalSchema(db *sql.DB) error {
 // rejects symlinks, non-directories, and group/world-accessible POSIX modes.
 // Existing directories are never chmod'ed implicitly: custom workspace
 // permissions must be reviewed and corrected by the operator.
+// rejectSymlinkAncestors checks every existing path component before
+// MkdirAll can follow an ancestor symlink. It is a defense-in-depth check;
+// callers must still protect the workspace from concurrent hostile mutation.
+func rejectSymlinkAncestors(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("resolve directory path: %w", err)
+	}
+	volume := filepath.VolumeName(abs)
+	root := volume + string(os.PathSeparator)
+	relative := strings.TrimPrefix(abs, root)
+	current := root
+	for _, component := range strings.Split(relative, string(os.PathSeparator)) {
+		if component == "" || component == "." {
+			continue
+		}
+		current = filepath.Join(current, component)
+		info, err := os.Lstat(current)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("inspect path component %q: %w", current, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("path component %q is a symlink", current)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("path component %q is not a directory", current)
+		}
+	}
+	return nil
+}
+
 func ensurePrivateDirectory(path string) error {
+	if err := rejectSymlinkAncestors(path); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return fmt.Errorf("create directory: %w", err)
+	}
+	// Recheck after creation so a changed final path is not accepted.
+	if err := rejectSymlinkAncestors(path); err != nil {
+		return err
 	}
 	info, err := os.Lstat(path)
 	if err != nil {

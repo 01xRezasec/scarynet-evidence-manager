@@ -548,3 +548,26 @@ func TestOpenRejectsMissingAuditImmutabilityTrigger(t *testing.T) {
 		t.Fatal("Open accepted a workspace missing an audit immutability trigger")
 	}
 }
+
+
+func TestInitializeRejectsSymlinkAncestorDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation may require elevated Windows privileges")
+	}
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "workspace-parent")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+	workspace := filepath.Join(link, "nested", "workspace")
+	if err := Initialize(workspace); err == nil {
+		t.Fatal("Initialize followed a symlink in a workspace ancestor")
+	}
+	if _, err := os.Stat(filepath.Join(target, "nested")); !os.IsNotExist(err) {
+		t.Fatalf("Initialize created content through symlink ancestor; stat err=%v", err)
+	}
+}
