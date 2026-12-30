@@ -107,6 +107,33 @@ func Initialize(home string) error {
 	if _, err := db.Exec("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, datetime('now'))"); err != nil {
 		return fmt.Errorf("record schema migration: %w", err)
 	}
+
+	// Migration 3: prevent accidental mutation of the local audit history.
+	// These triggers are defense-in-depth, not protection against a host
+	// administrator who can alter the database schema or replace the DB file.
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin audit immutability migration: %w", err)
+	}
+	defer tx.Rollback()
+	for _, statement := range []string{
+		`CREATE TRIGGER IF NOT EXISTS audit_events_no_update
+			BEFORE UPDATE ON audit_events
+			BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END`,
+		`CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
+			BEFORE DELETE ON audit_events
+			BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END`,
+	} {
+		if _, err := tx.Exec(statement); err != nil {
+			return fmt.Errorf("create audit immutability trigger: %w", err)
+		}
+	}
+	if _, err := tx.Exec("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(3, datetime('now'))"); err != nil {
+		return fmt.Errorf("record schema migration 3: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit audit immutability migration: %w", err)
+	}
 	return nil
 }
 

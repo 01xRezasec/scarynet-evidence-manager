@@ -91,3 +91,22 @@ func TestRecordCustodyExtendsAuditChain(t *testing.T) {
 		t.Fatalf("audit event count = %d, want 3", count)
 	}
 }
+
+
+func TestAuditEventsCannotBeUpdatedOrDeleted(t *testing.T) {
+	m := newTestManager(t)
+	if _, err := m.CreateCase("Immutable audit test", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"UPDATE audit_events SET payload = 'rewritten' WHERE sequence = 1",
+		"DELETE FROM audit_events WHERE sequence = 1",
+	} {
+		if _, err := m.DB.Exec(query); err == nil {
+			t.Fatalf("expected audit mutation to be rejected: %s", query)
+		}
+	}
+	if count, err := m.VerifyAudit(); err != nil || count != 1 {
+		t.Fatalf("audit verification after rejected mutation: count=%d err=%v", count, err)
+	}
+}

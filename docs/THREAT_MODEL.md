@@ -26,7 +26,8 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 - Content-addressed storage and SHA-256 verification.
 - No-overwrite file creation and restrictive workspace permissions.
 - SQLite transactions and versioned schema migrations.
-- Staging plus atomic rename for evidence imports.
+- Staging, file sync, and no-overwrite object placement for evidence imports.
+- SQLite triggers that reject ordinary UPDATE and DELETE operations against audit events; these are defense-in-depth and can be bypassed by an attacker who controls the database file or schema.
 - Append-only, hash-linked audit events.
 - Explicit verification commands and backup/restore documentation.
 

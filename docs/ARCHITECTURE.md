@@ -25,7 +25,7 @@ Workspace directories are created with owner-only permissions where supported.
 
 ## Integrity model
 
-Evidence is stored by content digest. Import will stage, sync, and atomically rename objects before committing metadata. Existing objects must never be overwritten.
+Evidence is stored by content digest. Import copies into a private staging file while calculating SHA-256, syncs and closes that file, then uses a no-overwrite hard-link operation to place the content-addressed object before committing metadata. Existing objects are verified and never overwritten. This relies on staging and object storage residing on the same filesystem; unsupported hard-link filesystems fail closed.
 
 Audit events are designed as an append-only, hash-linked sequence. Hash chaining can expose modification when a trusted checkpoint exists; it cannot protect against an attacker who controls the host, database, and all checkpoints.
 
