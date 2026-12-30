@@ -18,13 +18,15 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 - Invalid case references and malformed input.
 - Path traversal through user-controlled names.
 - Interrupted writes and partial imports.
-- Unnoticed changes to stored evidence.\n- Symlink substitution of a stored evidence object.\n- Audit sequence alteration or gaps.
+- Unnoticed changes to stored evidence.
+- Symlink substitution of a stored evidence object.
+- Audit sequence alteration or gaps.
 - Accidental database corruption.
 - Partial or interrupted schema upgrades.
 - Migration of legacy databases containing invalid foreign-key references.
 - Opening a workspace created by a newer, unsupported SEM version.
 
-## Planned mitigations
+## Implemented mitigations
 
 - Content-addressed storage and SHA-256 verification.
 - Private POSIX workspace, evidence, object-store, and staging directories; reject symlink/non-directory workspace paths and unsafe existing directory permissions.
@@ -36,7 +38,8 @@ SEM runs under the current operating-system account. The local filesystem, OS ac
 - Staging, file sync, and no-overwrite object placement for evidence imports.
 - SQLite triggers that reject ordinary UPDATE and DELETE operations against audit events; these are defense-in-depth and can be bypassed by an attacker who controls the database file or schema.
 - Append-only, hash-linked audit events.
-- Explicit verification commands and backup/restore documentation.\n- Stored-object verification rejects symlinks and special files; audit verification checks contiguous sequence numbers as well as hash links.
+- Explicit verification commands and backup/restore documentation.
+- Stored-object verification rejects symlinks and special files; audit verification checks contiguous sequence numbers as well as hash links.
 
 ## Out of scope
 
