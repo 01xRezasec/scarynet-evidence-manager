@@ -65,3 +65,29 @@ func TestImportRejectsClosedOrUnknownCase(t *testing.T) {
 	if err:=os.WriteFile(source,[]byte("x"),0o600);err!=nil {t.Fatal(err)}
 	if _,err:=m.ImportEvidence("missing",source);err==nil {t.Fatal("expected unknown case rejection")}
 }
+ 
+func TestRecordCustodyExtendsAuditChain(t *testing.T) {
+	m := newTestManager(t)
+	c, err := m.CreateCase("Custody test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(t.TempDir(), "evidence.bin")
+	if err := os.WriteFile(source, []byte("custody evidence"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := m.ImportEvidence(c.ID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RecordCustody(e.ID, "transferred", "Handed to incident response analyst"); err != nil {
+		t.Fatal(err)
+	}
+	count, err := m.VerifyAudit()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Fatalf("audit event count = %d, want 3", count)
+	}
+}
