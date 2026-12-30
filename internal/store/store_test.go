@@ -69,6 +69,81 @@ func createVersionOneDatabase(t *testing.T, home string) {
 	}
 }
 
+func createVersionThreeDatabase(t *testing.T, home string) {
+	t.Helper()
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(home, "sem.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	statements := []string{
+		"CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)",
+		"CREATE TABLE cases (id TEXT PRIMARY KEY, title TEXT NOT NULL CHECK(length(trim(title)) > 0), notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed')))",
+		"CREATE TABLE evidence (id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id), original_name TEXT NOT NULL, sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0), stored_path TEXT NOT NULL UNIQUE, imported_at TEXT NOT NULL)",
+		"CREATE INDEX idx_evidence_case_id ON evidence(case_id)",
+		"CREATE INDEX idx_evidence_sha256 ON evidence(sha256)",
+		"CREATE TABLE audit_events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE, event_type TEXT NOT NULL, subject_id TEXT NOT NULL, actor TEXT NOT NULL, occurred_at TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '', previous_hash TEXT NOT NULL, event_hash TEXT NOT NULL UNIQUE)",
+		"CREATE TRIGGER audit_events_no_update BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END",
+		"CREATE TRIGGER audit_events_no_delete BEFORE DELETE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END",
+		"INSERT INTO schema_migrations(version, applied_at) VALUES(1, 'legacy-v1'), (2, 'legacy-v2'), (3, 'legacy-v3')",
+		"INSERT INTO cases(id, title, notes, created_at, status) VALUES('case-v3', 'Version three case', 'retain metadata', 'v3-time', 'open')",
+		"INSERT INTO evidence(id, case_id, original_name, sha256, size_bytes, stored_path, imported_at) VALUES('evidence-v3', 'case-v3', 'v3.bin', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 3, '/v3/object', 'v3-import')",
+		"INSERT INTO audit_events(event_id, event_type, subject_id, actor, occurred_at, payload, previous_hash, event_hash) VALUES('event-v3', 'case.created', 'case-v3', 'v3-actor', 'v3-event-time', 'legacy-payload', '', 'v3-hash')",
+	}
+	for _, statement := range statements {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatalf("create version-3 database: %v; statement=%s", err, statement)
+		}
+	}
+}
+
+func TestInitializeMigratesVersionThreeDatabase(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "version-three-workspace")
+	createVersionThreeDatabase(t, home)
+
+	if err := Initialize(home); err != nil {
+		t.Fatalf("Initialize version-3 migration: %v", err)
+	}
+	db, err := Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	var title, notes, payload string
+	if err := db.QueryRow("SELECT title, notes FROM cases WHERE id='case-v3'").Scan(&title, &notes); err != nil {
+		t.Fatal(err)
+	}
+	if title != "Version three case" || notes != "retain metadata" {
+		t.Fatalf("version-3 case metadata changed: title=%q notes=%q", title, notes)
+	}
+	if err := db.QueryRow("SELECT payload FROM audit_events WHERE event_id='event-v3'").Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload != "legacy-payload" {
+		t.Fatalf("version-3 audit payload changed: %q", payload)
+	}
+	if hasUnique, err := hasUniqueIndexOnColumn(db, "evidence", "stored_path"); err != nil {
+		t.Fatal(err)
+	} else if hasUnique {
+		t.Fatal("version-3 stored_path uniqueness remains after migration")
+	}
+	var version int
+	if err := db.QueryRow("SELECT MAX(version) FROM schema_migrations").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != latestSchemaVersion {
+		t.Fatalf("schema version=%d, want %d", version, latestSchemaVersion)
+	}
+	if err := verifyForeignKeys(db); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestInitializeMigratesRealVersionOneSchemaAndPreservesData(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "legacy-workspace")
 	createVersionOneDatabase(t, home)
