@@ -84,7 +84,7 @@ func init() {
 	exportCmd := &cobra.Command{
 		Use:   "export EVIDENCE_ID DESTINATION",
 		Short: "Verify and export an evidence object without overwriting files",
-		Args: cobra.ExactArgs(2),
+		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			m, err := openManager()
 			if err != nil {
